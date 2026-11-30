@@ -63,7 +63,10 @@ const GRUPOS: { titulo: string; itens: NavItem[] }[] = [
   },
   {
     titulo: 'Administração',
-    itens: [{ href: '/admin/usuarios', label: 'Usuários', icon: 'usuarios', modulo: 'usuarios' }],
+    itens: [
+      { href: '/admin/usuarios', label: 'Usuários', icon: 'usuarios', modulo: 'usuarios' },
+      { href: '/admin/erros', label: 'Erros do sistema', icon: 'alerta', modulo: 'erros' },
+    ],
   },
 ];
 

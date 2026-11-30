@@ -29,6 +29,7 @@
 //   Financeiro      tudo   só Cobranças (gerar,       não                      não
 //                          enviada, pagamento)
 //   Usuários        sim    não                        não                      não
+//   Erros do sistema sim   não                        não                      não
 //   Ajuda           todos  o dela                     o dele                   o dele
 import type { OS, UserRole } from './db';
 
@@ -84,6 +85,7 @@ export type Modulo =
   | 'painel'
   | 'financeiro'
   | 'usuarios'
+  | 'erros'
   | 'ajuda';
 
 const MODULOS: Record<Modulo, UserRole[]> = {
@@ -96,6 +98,7 @@ const MODULOS: Record<Modulo, UserRole[]> = {
   painel: ['admin', 'secretaria', 'sindico'],
   financeiro: ['admin', 'secretaria'],
   usuarios: ['admin'],
+  erros: ['admin'],
   ajuda: ['admin', 'secretaria', 'tecnico', 'sindico'],
 };
 
@@ -123,6 +126,7 @@ export function moduloDaRota(pathname: string): Modulo | null {
     ['/painel', 'painel'],
     ['/financeiro', 'financeiro'],
     ['/admin/usuarios', 'usuarios'],
+    ['/admin/erros', 'erros'],
     ['/ajuda', 'ajuda'],
   ];
   for (const [p, m] of prefixos) {
