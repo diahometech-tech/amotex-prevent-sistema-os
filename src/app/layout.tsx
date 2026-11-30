@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import "./globals.css";
+import { CapturaErros } from "@/components/layout/CapturaErros";
 
 // Tipografia da marca Amotex Prevent: Oswald (títulos, labels em caixa alta)
 // + IBM Plex Sans (texto corrido) — ver src/app/globals.css para os tokens
@@ -56,7 +57,10 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${oswald.variable} ${ibmPlexSans.variable} h-full antialiased`}
     >
-      <body suppressHydrationWarning className="min-h-full flex flex-col">{children}</body>
+      <body suppressHydrationWarning className="min-h-full flex flex-col">
+        <CapturaErros />
+        {children}
+      </body>
     </html>
   );
 }

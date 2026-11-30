@@ -240,3 +240,19 @@ ALTER TABLE condominio ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_origem TEXT;
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_em TIMESTAMPTZ;
+
+-- Monitor de erros (30/11): erros do servidor e das telas, um registro por
+-- assinatura (origem + rota sem ids + mensagem sem números). Repetir o erro só
+-- soma `ocorrencias`; resolvido que volta a acontecer é reaberto (`aberto_em`
+-- volta a ser agora). Apagados 30 dias depois da última ocorrência.
+CREATE TABLE IF NOT EXISTS erro_sistema (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  assinatura TEXT NOT NULL UNIQUE,
+  origem TEXT NOT NULL CHECK (origem IN ('servidor','tela')),
+  mensagem TEXT NOT NULL, detalhe TEXT, rota TEXT, papel TEXT, usuario TEXT, navegador TEXT,
+  ocorrencias INTEGER NOT NULL DEFAULT 1,
+  primeira_em TIMESTAMPTZ NOT NULL DEFAULT now(), ultima_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  aberto_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  resolvido_em TIMESTAMPTZ, resolvido_por TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_erro_sistema_ultima ON erro_sistema(ultima_em DESC);

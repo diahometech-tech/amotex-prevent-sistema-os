@@ -5,7 +5,7 @@
 type Pool = InstanceType<typeof import('pg').Pool>;
 import type {
   DbBackend, Condominio, Reservatorio, Contato, Equipamento, User, EventoAlerta,
-  Alerta, Playbook, Escalonamento, OS, OsPosicao, ChecklistItem, Foto, AuditLog, SessionLog,
+  Alerta, Playbook, Escalonamento, OS, OsPosicao, ErroSistema, ChecklistItem, Foto, AuditLog, SessionLog,
   Cobranca, AjusteValor, Reajuste, PlantaoEscala, PushInscricao,
 } from './db';
 import { defaultUsers, CONDOMINIO_CAMPOS_CADASTRO } from './db';
@@ -400,6 +400,18 @@ async function runSchemaMigration(): Promise<void> {
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_origem TEXT;
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_em TIMESTAMPTZ;
+    -- Monitor de erros (30/11): um registro por assinatura do erro; repetir só soma ocorrências.
+    CREATE TABLE IF NOT EXISTS erro_sistema (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      assinatura TEXT NOT NULL UNIQUE,
+      origem TEXT NOT NULL CHECK (origem IN ('servidor','tela')),
+      mensagem TEXT NOT NULL, detalhe TEXT, rota TEXT, papel TEXT, usuario TEXT, navegador TEXT,
+      ocorrencias INTEGER NOT NULL DEFAULT 1,
+      primeira_em TIMESTAMPTZ NOT NULL DEFAULT now(), ultima_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+      aberto_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+      resolvido_em TIMESTAMPTZ, resolvido_por TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_erro_sistema_ultima ON erro_sistema(ultima_em DESC);
   `);
 
   const { rows } = await p.query('SELECT COUNT(*)::int AS n FROM usuario');
@@ -969,6 +981,53 @@ export const pgBackend: DbBackend = {
     return (res.rowCount || 0) > 0;
   },
 
+  // ----- Monitor de erros -----
+  async registrarErro(e) {
+    // "anterior" enxerga a linha como estava antes do upsert (mesmo snapshot): é
+    // assim que se sabe se o erro estava resolvido e foi reaberto. `xmax = 0`
+    // diferencia linha inserida de linha atualizada.
+    const { rows } = await q(
+      `WITH anterior AS (SELECT resolvido_em FROM erro_sistema WHERE assinatura = $2),
+       up AS (
+         INSERT INTO erro_sistema (id, assinatura, origem, mensagem, detalhe, rota, papel, usuario, navegador,
+                                   ocorrencias, primeira_em, ultima_em, aberto_em)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,1,$10,$10,$10)
+         ON CONFLICT (assinatura) DO UPDATE SET
+           ocorrencias = erro_sistema.ocorrencias + 1,
+           ultima_em = EXCLUDED.ultima_em,
+           mensagem = EXCLUDED.mensagem,
+           detalhe = COALESCE(EXCLUDED.detalhe, erro_sistema.detalhe),
+           rota = COALESCE(EXCLUDED.rota, erro_sistema.rota),
+           papel = COALESCE(EXCLUDED.papel, erro_sistema.papel),
+           usuario = COALESCE(EXCLUDED.usuario, erro_sistema.usuario),
+           navegador = COALESCE(EXCLUDED.navegador, erro_sistema.navegador),
+           aberto_em = CASE WHEN erro_sistema.resolvido_em IS NOT NULL THEN EXCLUDED.ultima_em ELSE erro_sistema.aberto_em END,
+           resolvido_em = NULL,
+           resolvido_por = NULL
+         RETURNING (xmax = 0) AS inserido
+       )
+       SELECT up.inserido, EXISTS (SELECT 1 FROM anterior WHERE resolvido_em IS NOT NULL) AS reaberto FROM up`,
+      [e.id, e.assinatura, e.origem, e.mensagem, e.detalhe ?? null, e.rota ?? null, e.papel ?? null,
+       e.usuario ?? null, e.navegador ?? null, e.ultima_em]
+    );
+    return { novo: !!rows[0]?.inserido || !!rows[0]?.reaberto };
+  },
+  async getErros() {
+    const { rows } = await q('SELECT * FROM erro_sistema ORDER BY ultima_em DESC');
+    return rows.map(erroDaLinha);
+  },
+  async resolverErro(id, por, emIso) {
+    const res = await q('UPDATE erro_sistema SET resolvido_em = $2, resolvido_por = $3 WHERE id = $1', [id, emIso, por]);
+    return (res.rowCount || 0) > 0;
+  },
+  async deleteErrosAntesDe(corteIso) {
+    const res = await q('DELETE FROM erro_sistema WHERE ultima_em < $1', [corteIso]);
+    return res.rowCount || 0;
+  },
+  async ping() {
+    await q('SELECT 1');
+  },
+
   // ----- Auditoria -----
   async getAuditLogs() {
     const { rows } = await q('SELECT * FROM audit_log ORDER BY criado_em DESC');
@@ -998,6 +1057,24 @@ export const pgBackend: DbBackend = {
     );
   },
 };
+
+function erroDaLinha(r: Record<string, unknown>): ErroSistema {
+  const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
+  const txt = (v: unknown) => (v == null ? undefined : String(v));
+  return {
+    id: String(r.id), assinatura: String(r.assinatura), origem: r.origem as ErroSistema['origem'],
+    mensagem: String(r.mensagem),
+    ...(txt(r.detalhe) ? { detalhe: txt(r.detalhe) } : {}),
+    ...(txt(r.rota) ? { rota: txt(r.rota) } : {}),
+    ...(txt(r.papel) ? { papel: txt(r.papel) as ErroSistema['papel'] } : {}),
+    ...(txt(r.usuario) ? { usuario: txt(r.usuario) } : {}),
+    ...(txt(r.navegador) ? { navegador: txt(r.navegador) } : {}),
+    ocorrencias: Number(r.ocorrencias),
+    primeira_em: iso(r.primeira_em), ultima_em: iso(r.ultima_em), aberto_em: iso(r.aberto_em),
+    resolvido_em: r.resolvido_em == null ? null : iso(r.resolvido_em),
+    resolvido_por: txt(r.resolvido_por) ?? null,
+  };
+}
 
 function posicaoDaLinha(r: Record<string, unknown>): OsPosicao {
   return {

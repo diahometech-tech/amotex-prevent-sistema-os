@@ -130,6 +130,17 @@
           ]
         },
         {
+          "titulo": "Erros do sistema",
+          "passos": [
+            "Em Erros do sistema (menu Administração) aparecem os problemas do servidor e das telas dos últimos 30 dias, inclusive os que aconteceram no celular da equipe. Só o gestor vê esta tela.",
+            "Em Abertos ficam os erros ainda não tratados. Cada cartão mostra se veio do Servidor ou da Tela, a mensagem, quantas vezes aconteceu, há quanto tempo foi a última, em qual tela, quem estava usando e quando aconteceu pela primeira vez.",
+            "Toque em Ver detalhes para abrir o texto técnico, que você pode copiar e mandar para quem faz a manutenção do sistema.",
+            "Depois que o problema for corrigido, toque em Marcar como resolvido. O cartão vai para Resolvidos. Se o mesmo erro acontecer de novo, ele volta sozinho para Abertos.",
+            "Quem é gestor e tem o ID do Telegram cadastrado em Usuários recebe um aviso no Telegram quando aparece um erro novo, quando o sistema sai do ar e quando ele volta.",
+            "A falta de internet no celular da equipe não conta como erro do sistema, porque as fotos e assinaturas ficam guardadas no aparelho e sobem sozinhas quando o sinal volta."
+          ]
+        },
+        {
           "titulo": "Financeiro",
           "passos": [
             "Painel: receita mensal dos contratos, condomínios ativos, recebido no mês, inadimplência e cadastros incompletos.",

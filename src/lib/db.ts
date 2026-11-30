@@ -5,6 +5,8 @@ import { hashPassword } from './auth';
 import { pendenciasFinalizacao } from './os-finalizacao';
 import { removeUploadDir, removeUploadFile } from './storage';
 import { DIAS_RETENCAO_POSICAO, INTERVALO_MIN_POSICAO_MS } from './rastreio';
+import { assinaturaErro, normalizarRota, mesclarErro } from './erros-sistema';
+import { cortar, LIMITES_ERRO } from './erros-ruido';
 
 // Lançado por Database.finalizarOS quando a trava de qualidade bloqueia.
 // As pendências são texto pronto pro usuário (a rota devolve verbatim).
@@ -345,6 +347,28 @@ export interface OsPosicao {
   registrado_em: string;
 }
 
+// Erro do Sistema, visto pelo gestor em /admin/erros (servidor e tela do
+// celular). Um registro por assinatura (ver src/lib/erros-sistema.ts): repetir
+// o mesmo erro só soma `ocorrencias`. `detalhe` é o stack, cortado.
+export type ErroOrigem = 'servidor' | 'tela';
+export interface ErroSistema {
+  id: string;
+  assinatura: string;
+  origem: ErroOrigem;
+  mensagem: string;
+  detalhe?: string;
+  rota?: string;
+  papel?: UserRole;
+  usuario?: string;
+  navegador?: string;
+  ocorrencias: number;
+  primeira_em: string;
+  ultima_em: string;
+  aberto_em: string; // = primeira_em; volta a ser "agora" quando um erro resolvido reabre
+  resolvido_em?: string | null;
+  resolvido_por?: string | null;
+}
+
 export interface ChecklistItem {
   id: string;
   os_id: string;
@@ -522,6 +546,17 @@ export interface DbBackend {
   /** Grava lat/lng do condomínio SÓ se ainda não houver (nunca sobrescreve). */
   preencherLocalizacaoCondominio(id: string, lat: number, lng: number, origem: 'chegada' | 'manual', emIso: string): Promise<boolean>;
 
+  // Monitor de erros
+  /** Upsert por `assinatura`. `novo` = primeira vez OU reaberto depois de resolvido. */
+  registrarErro(e: ErroSistema): Promise<{ novo: boolean }>;
+  /** Mais recentes primeiro (`ultima_em` desc). */
+  getErros(): Promise<ErroSistema[]>;
+  resolverErro(id: string, por: string, emIso: string): Promise<boolean>;
+  /** Apaga erros cuja última ocorrência é anterior ao corte (ISO). Devolve quantos. */
+  deleteErrosAntesDe(corteIso: string): Promise<number>;
+  /** Só confere que o banco responde (health check). */
+  ping(): Promise<void>;
+
   // Auditoria
   getAuditLogs(): Promise<AuditLog[]>;
   getAuditLogsByEntidade(entidade: string, entidadeId: string): Promise<AuditLog[]>;
@@ -582,6 +617,7 @@ function emptyDB() {
     push_inscricoes: [] as PushInscricao[],
     novidades_lidas: [] as NovidadeLida[],
     os_posicoes: [] as OsPosicao[],
+    erros_sistema: [] as ErroSistema[],
   };
 }
 
@@ -1078,6 +1114,38 @@ const jsonBackend: DbBackend = {
     if (db.os_posicoes.length !== antes) writeLocalDB(db);
     return antes - db.os_posicoes.length;
   },
+  async registrarErro(e) {
+    const db = readLocalDB();
+    const i = db.erros_sistema.findIndex((x) => x.assinatura === e.assinatura);
+    const { registro, novo } = mesclarErro(i >= 0 ? db.erros_sistema[i] : undefined, e, new Date().toISOString());
+    if (i >= 0) db.erros_sistema[i] = registro;
+    else db.erros_sistema.push(registro);
+    writeLocalDB(db);
+    return { novo };
+  },
+  async getErros() {
+    return [...readLocalDB().erros_sistema].sort((a, b) => Date.parse(b.ultima_em) - Date.parse(a.ultima_em));
+  },
+  async resolverErro(id, por, emIso) {
+    const db = readLocalDB();
+    const e = db.erros_sistema.find((x) => x.id === id);
+    if (!e) return false;
+    e.resolvido_em = emIso;
+    e.resolvido_por = por;
+    writeLocalDB(db);
+    return true;
+  },
+  async deleteErrosAntesDe(corteIso) {
+    const db = readLocalDB();
+    const corte = Date.parse(corteIso);
+    const antes = db.erros_sistema.length;
+    db.erros_sistema = db.erros_sistema.filter((e) => Date.parse(e.ultima_em) >= corte);
+    if (db.erros_sistema.length !== antes) writeLocalDB(db);
+    return antes - db.erros_sistema.length;
+  },
+  async ping() {
+    readLocalDB();
+  },
   async preencherLocalizacaoCondominio(id, lat, lng, origem, emIso) {
     const db = readLocalDB();
     const c = db.condominios.find((x) => x.id === id);
@@ -1134,6 +1202,13 @@ function backend(): DbBackend {
 
 // Última faxina de posições antigas (em memória; reinicia com o processo, o que só repete uma limpeza barata).
 let ultimaFaxinaPosicoes = 0;
+
+// Monitor de erros: trava global e faxina, também em memória. Um laço de erro
+// (ex.: tela quebrada que reporta a cada render) não pode lotar o banco.
+const MAX_ERROS_POR_MINUTO = 30;
+const DIAS_RETENCAO_ERROS = 30;
+let errosNaJanela: number[] = [];
+let ultimaFaxinaErros = 0;
 
 export class Database {
   // ----- Condomínio -----
@@ -1578,6 +1653,53 @@ export class Database {
       }
     }
     return true;
+  }
+
+  // ----- Monitor de erros -----
+  static ping() { return backend().ping(); }
+  static getErros() { return backend().getErros(); }
+  static resolverErro(id: string, por: string) { return backend().resolverErro(id, por, new Date().toISOString()); }
+
+  /**
+   * Registra um erro do Sistema (ver src/lib/erros-sistema.ts). Acima de
+   * MAX_ERROS_POR_MINUTO gravações por minuto descarta em silêncio e devolve
+   * `null`; senão devolve se o erro é novo (ou reaberto). A cada hora (no
+   * máximo) apaga o que não acontece há mais de DIAS_RETENCAO_ERROS dias.
+   */
+  static async registrarErro(data: {
+    origem: ErroOrigem; mensagem: string; detalhe?: string; rota?: string;
+    papel?: UserRole; usuario?: string; navegador?: string;
+  }): Promise<{ novo: boolean } | null> {
+    const agora = Date.now();
+    errosNaJanela = errosNaJanela.filter((t) => t > agora - 60_000);
+    if (errosNaJanela.length >= MAX_ERROS_POR_MINUTO) return null;
+    errosNaJanela.push(agora);
+
+    const iso = new Date(agora).toISOString();
+    const mensagem = cortar(data.mensagem, LIMITES_ERRO.mensagem);
+    // A rota entra já normalizada (sem ids): é o que o gestor lê e o que compõe a assinatura.
+    const rota = data.rota ? cortar(normalizarRota(data.rota), LIMITES_ERRO.rota) : undefined;
+    const resultado = await backend().registrarErro({
+      id: randomUUID(),
+      assinatura: assinaturaErro(data.origem, mensagem, rota),
+      origem: data.origem,
+      mensagem,
+      ...(data.detalhe ? { detalhe: cortar(data.detalhe, LIMITES_ERRO.detalhe) } : {}),
+      ...(rota ? { rota } : {}),
+      ...(data.papel ? { papel: data.papel } : {}),
+      ...(data.usuario ? { usuario: data.usuario } : {}),
+      ...(data.navegador ? { navegador: cortar(data.navegador, LIMITES_ERRO.navegador) } : {}),
+      ocorrencias: 1, primeira_em: iso, ultima_em: iso, aberto_em: iso, resolvido_em: null, resolvido_por: null,
+    });
+    if (agora - ultimaFaxinaErros > 3_600_000) {
+      ultimaFaxinaErros = agora;
+      try {
+        await backend().deleteErrosAntesDe(new Date(agora - DIAS_RETENCAO_ERROS * 86_400_000).toISOString());
+      } catch {
+        // Faxina é só higiene; não loga para não realimentar o próprio registro de erros.
+      }
+    }
+    return resultado;
   }
 
   // ----- Auditoria -----
