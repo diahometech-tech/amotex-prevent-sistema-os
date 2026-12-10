@@ -71,6 +71,8 @@ export function OSModal({
   const podeCancelar = podeCancelarOS(user?.role);
   const podeApagar = podeApagarOS(user?.role);
   const [avisoMsg, setAvisoMsg] = useState<{ texto: string; ok: boolean } | null>(null);
+  // Rota espalhada (só aviso): o dia do técnico ficou com regiões distantes.
+  const [avisoRota, setAvisoRota] = useState<string | null>(null);
 
   const [os, setOs] = useState<OS | null>(null);
   const [loading, setLoading] = useState(true);
@@ -318,6 +320,7 @@ export function OSModal({
         if (campo === 'tecnico_id' && ehTecnico) setDonoNome(user?.name ?? null);
         onChanged(data.os);
         setAvisoMsg(data.aviso ? textoAviso(data.aviso) : null);
+        setAvisoRota(typeof data.avisoRota === 'string' ? data.avisoRota : null);
       } else {
         setActionError(data.error || 'Falha ao salvar o agendamento.');
       }
@@ -698,6 +701,12 @@ export function OSModal({
                 }`}
               >
                 {avisoMsg.texto}
+              </p>
+            )}
+
+            {avisoRota && isEscritorio(user?.role) && (
+              <p role="status" className="text-xs font-semibold rounded-lg px-3 py-2 text-amx-amber bg-amx-amber/10">
+                {avisoRota}. Pode manter assim; é só um aviso.
               </p>
             )}
 

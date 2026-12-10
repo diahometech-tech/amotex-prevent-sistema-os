@@ -45,6 +45,8 @@ export async function POST(request: NextRequest) {
         .filter((c) => c.ativo !== false)
         .map((c) => ({ id: c.id, nome: c.nome, preventivas_por_mes: c.preventivas_por_mes, regiao: c.regiao, cep: c.cep })),
       tecnicos: tecnicos.map((t) => t.id),
+      // Regiões de atuação (Usuários): quem atende a região do condomínio vem na frente.
+      regioesAtuacao: Object.fromEntries(tecnicos.map((t) => [t.id, t.regioes_atuacao ?? []])),
     });
     const nomeCondominio = new Map(condominios.map((c) => [c.id, c.nome]));
     const regiaoCondominio = new Map(condominios.map((c) => [c.id, c.regiao ?? '']));

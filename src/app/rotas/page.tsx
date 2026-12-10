@@ -11,6 +11,8 @@ import { OSModal } from '@/components/os/OSModal';
 import { PlanejarPreventivas } from '@/components/os/PlanejarPreventivas';
 import { PainelPreventivasMes } from '@/components/os/PainelPreventivasMes';
 import { ReorganizarRotas } from '@/components/os/ReorganizarRotas';
+import { SugerirPorRegiao } from '@/components/os/SugerirPorRegiao';
+import { AvisoRotaEspalhada, EtiquetaRegiao, ResumoRegioes } from '@/components/os/ResumoRegioes';
 import { Modal } from '@/components/ui/Modal';
 import { podeOperarCampo, podePlanejarPreventivas, podeVerRotaDeTodos } from '@/lib/roles';
 import { computeOsPrioridade, resumoRotasPorCondominio, OS_STATUS_LABELS, type RotaCondominio } from '@/lib/os-priority';
@@ -24,7 +26,8 @@ import { BotaoLigar, BotoesMapa } from '@/components/os/LocalDoCondominio';
 import { enderecoCompleto, linkMapa, linkWaze, type TelefoneLocal } from '@/lib/endereco';
 import type { Condominio, OS } from '@/lib/db';
 import { Icon } from '@/components/ui/Icon';
-import { compararGeografico, REGIOES } from '@/lib/regioes';
+import { compararGeografico, corDaRegiao, REGIOES } from '@/lib/regioes';
+import { avaliarRotasPorTecnicoDia, ordenarPorProximidade, temCoordenada } from '@/lib/rotas-regiao';
 
 // GET /api/condominios devolve também o telefone pra ligar ao chegar.
 type CondominioRota = Condominio & { contato_local?: TelefoneLocal | null };
@@ -57,6 +60,7 @@ function RotasContent() {
   const [selectedOsId, setSelectedOsId] = useState<string | null>(null);
   const [showPlanejar, setShowPlanejar] = useState(false);
   const [showReorganizar, setShowReorganizar] = useState(false);
+  const [showSugerir, setShowSugerir] = useState(false);
 
   const hoje = hojeISO();
   const [dia, setDia] = useState(hoje);
@@ -182,6 +186,19 @@ function RotasContent() {
   const totalDoDia = rota.doDia.length + rota.atrasadas.length;
   const totalUrgentes = gruposDoDia.reduce((acc, g) => acc + g.urgentes, 0);
 
+  // Total por região e por técnico (a rota do dia, atrasadas incluídas) e aviso de
+  // rota espalhada: o dia de um técnico que mistura regiões distantes ou tem salto
+  // grande entre visitas. Só aviso; não bloqueia nada.
+  const visitasDoDia = useMemo(
+    () =>
+      [...rota.doDia, ...rota.atrasadas].map((o) => {
+        const c = condominioPorId.get(o.condominio_id);
+        return { tecnico_id: o.tecnico_id, data: dia, regiao: c?.regiao, lat: c?.lat, lng: c?.lng };
+      }),
+    [rota, dia, condominioPorId]
+  );
+  const avisosRota = useMemo(() => avaliarRotasPorTecnicoDia(visitasDoDia), [visitasDoDia]);
+
   const marcarVisitado = async (os: OS) => {
     setVisitando(os.id);
     // Limpa o erro da tentativa anterior: sem isso o banner de "Falha ao
@@ -225,19 +242,27 @@ function RotasContent() {
   const minhaRota = !verTodos;
   const tituloDia = dia === hoje ? 'hoje' : formatarDataCurta(dia);
 
-  const renderGrupo = (g: GrupoNomeado) => {
+  const renderGrupo = (g: GrupoNomeado, posicao?: number) => {
     const cond = condominioPorId.get(g.condominio_id);
     const local = cond
       ? { endereco: enderecoCompleto(cond), mapa: linkMapa(cond), waze: linkWaze(cond), ligar: cond.contato_local ?? null }
       : null;
     return (
-    <Card key={g.condominio_id}>
+    <Card key={g.condominio_id} style={{ borderLeft: `3px solid ${corDaRegiao(cond?.regiao)}` }}>
       <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
         <div className="min-w-0">
-          <p className="text-sm font-semibold text-white">{g.nome}</p>
+          <p className="text-sm font-semibold text-white">
+            {posicao !== undefined && (
+              <span className="inline-flex items-center justify-center h-5 min-w-5 px-1 mr-2 rounded-full bg-amx-blue/30 text-[11px] font-bold text-amx-blue-light tabular-nums" aria-label={`Visita ${posicao}`}>
+                {posicao}
+              </span>
+            )}
+            {g.nome}
+          </p>
           {cond?.regiao && (
-            <p className="text-[11px] font-semibold text-amx-blue-light">
-              {cond.regiao}{cond.cep ? ` · CEP ${cond.cep}` : ''}
+            <p className="flex flex-wrap items-center gap-x-1">
+              <EtiquetaRegiao regiao={cond.regiao} />
+              {cond.cep && <span className="text-[11px] text-amx-muted">· CEP {cond.cep}</span>}
             </p>
           )}
           {local?.endereco && <p className="text-xs text-amx-muted select-text">{local.endereco}</p>}
@@ -402,6 +427,9 @@ function RotasContent() {
           )}
           {podePlanejarPreventivas(user.role) && (
             <div className="flex flex-wrap gap-2 sm:ml-auto">
+              <Button size="sm" variant="secondary" onClick={() => setShowSugerir(true)}>
+                Sugerir por região
+              </Button>
               <Button size="sm" variant="secondary" onClick={() => setShowReorganizar(true)}>
                 Reorganizar agora
               </Button>
@@ -420,6 +448,19 @@ function RotasContent() {
 
         {podePlanejarPreventivas(user.role) && <PainelPreventivasMes oss={oss} tecnicoNome={tecnicoNome} hoje={hoje} ehGestor={user.role === 'admin'} />}
 
+        {visitasDoDia.length > 0 && (
+          <div className="mb-5 flex flex-col gap-2">
+            <ResumoRegioes tecnicoDe={verTodos} nomeTecnico={tecnicoNome} itens={visitasDoDia} />
+            {avisosRota.map((a) => (
+              <AvisoRotaEspalhada
+                key={`${a.tecnico_id}|${a.data}`}
+                texto={a.aviso.texto}
+                detalhe={verTodos ? (tecnicoNome(a.tecnico_id) ?? 'técnico') : undefined}
+              />
+            ))}
+          </div>
+        )}
+
         {gruposDoDia.length === 0 ? (
           progresso && progresso.total > 0 ? (
             <EmptyState
@@ -433,7 +474,7 @@ function RotasContent() {
             />
           )
         ) : (
-          <div className="space-y-5">{gruposDoDia.map(renderGrupo)}</div>
+          <div className="space-y-5">{gruposDoDia.map((g, i) => renderGrupo(g, minhaRota || tecnicoDaRota ? i + 1 : undefined))}</div>
         )}
 
         {gruposAdiantar.length > 0 && (
@@ -441,7 +482,7 @@ function RotasContent() {
             <p className="font-heading text-[11px] font-semibold tracking-wider text-amx-muted mb-3">
               ADIANTAR: PRÓXIMAS VISITAS · pode abrir e fazer; ao chegar, a visita passa a ser de hoje
             </p>
-            <div className="space-y-5">{gruposAdiantar.map(renderGrupo)}</div>
+            <div className="space-y-5">{gruposAdiantar.map((g) => renderGrupo(g))}</div>
           </div>
         )}
 
@@ -450,13 +491,17 @@ function RotasContent() {
             <p className="font-heading text-[11px] font-semibold tracking-wider text-amx-muted mb-3">
               SEM DATA DE VISITA · {rota.semData.length} OS · abra a OS e defina o dia
             </p>
-            <div className="space-y-5">{gruposSemData.map(renderGrupo)}</div>
+            <div className="space-y-5">{gruposSemData.map((g) => renderGrupo(g))}</div>
           </div>
         )}
       </div>
 
       <Modal open={showPlanejar} onClose={() => setShowPlanejar(false)} maxWidth="max-w-2xl">
         {showPlanejar && <PlanejarPreventivas onClose={() => setShowPlanejar(false)} onCriado={load} />}
+      </Modal>
+
+      <Modal open={showSugerir} onClose={() => setShowSugerir(false)} maxWidth="max-w-2xl">
+        {showSugerir && <SugerirPorRegiao onClose={() => setShowSugerir(false)} onAplicado={load} />}
       </Modal>
 
       <Modal open={showReorganizar} onClose={() => setShowReorganizar(false)} maxWidth="max-w-2xl">
@@ -483,14 +528,21 @@ function nomear(grupos: RotaCondominio[], condominioNome: (id: string) => string
   return grupos.map((g) => ({ ...g, nome: condominioNome(g.condominio_id) }));
 }
 
-// Região e CEP; sem região no fim. Chamado urgente (corretiva, 3h para chegar)
-// vem antes, e dentro de cada bloco vale a ordem por região.
+// Ordem da rota: chamado urgente (corretiva, 3h para chegar) primeiro; o resto
+// por proximidade (vizinho mais próximo, a partir da última urgente), usando a
+// localização dos condomínios. Sem coordenada, cai para região e CEP (sem
+// região no fim) — o mesmo de antes.
 function ordenarPorRegiao(grupos: GrupoNomeado[], condominios: Map<string, CondominioRota>): GrupoNomeado[] {
   const ponto = (g: GrupoNomeado) => {
     const c = condominios.get(g.condominio_id);
-    return { nome: g.nome, regiao: c?.regiao, cep: c?.cep };
+    return { g, nome: g.nome, regiao: c?.regiao, cep: c?.cep, lat: c?.lat, lng: c?.lng };
   };
-  return [...grupos].sort((a, b) => Number(b.urgentes > 0) - Number(a.urgentes > 0) || compararGeografico(ponto(a), ponto(b)));
+  const pontos = grupos.map(ponto);
+  const urgentes = pontos.filter((p) => p.g.urgentes > 0).sort((a, b) => compararGeografico(a, b));
+  const demais = pontos.filter((p) => p.g.urgentes === 0);
+  const ultima = [...urgentes].reverse().find(temCoordenada);
+  const inicio = ultima && temCoordenada(ultima) ? { lat: ultima.lat, lng: ultima.lng } : undefined;
+  return [...urgentes, ...ordenarPorProximidade(demais, inicio)].map((p) => p.g);
 }
 
 export default function RotasPage() {

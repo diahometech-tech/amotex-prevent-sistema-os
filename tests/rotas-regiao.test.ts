@@ -4,6 +4,7 @@ import {
   regioesDistantes, sugerirPorRegiao, type ItemParaDistribuir, type TecnicoRegiao,
 } from '../src/lib/rotas-regiao';
 import { normalizarRegioesAtuacao } from '../src/lib/regioes';
+import { planejarPreventivasMes } from '../src/lib/planejamento-preventiva';
 
 // Pontos reais de São Paulo (aproximados).
 const SE = { lat: -23.55, lng: -46.634 }; // Centro
@@ -270,5 +271,46 @@ describe('sugerir por região', () => {
     expect(sugerirPorRegiao({ itens: [], tecnicos: [A], dias, meta: 5 }).propostas).toEqual([]);
     expect(sugerirPorRegiao({ itens: [item('o', 'Zona Sul')], tecnicos: [], dias, meta: 5 }).propostas).toEqual([]);
     expect(sugerirPorRegiao({ itens: [item('o', 'Zona Sul')], tecnicos: [A], dias: [], meta: 5 }).propostas).toEqual([]);
+  });
+});
+
+describe('planejamento mensal com regiões de atuação', () => {
+  const regioes = ['Zona Sul', 'Zona Norte', 'Zona Leste'];
+  const condominios = Array.from({ length: 18 }, (_, i) => ({
+    id: `c${String(i).padStart(2, '0')}`,
+    nome: `Cond ${i}`,
+    regiao: regioes[i % 3],
+    cep: `0${[4, 2, 3][i % 3]}000-000`,
+  }));
+  const base = { mes: '2026-12', hoje: '2026-12-01', condominios, tecnicos: ['a', 'b', 'c'], oss: [], meta: 5 };
+  const regiaoDe = (id: string) => condominios.find((c) => c.id === id)!.regiao;
+
+  it('cada técnico fica com as regiões dele', () => {
+    const plano = planejarPreventivasMes({
+      ...base,
+      regioesAtuacao: { a: ['Zona Sul'], b: ['Zona Norte'], c: ['Zona Leste'] },
+    });
+    expect(plano.itens).toHaveLength(18);
+    for (const i of plano.itens) {
+      const esperado = { 'Zona Sul': 'a', 'Zona Norte': 'b', 'Zona Leste': 'c' }[regiaoDe(i.condominio_id)!];
+      expect(i.tecnico_id).toBe(esperado);
+    }
+  });
+
+  it('um técnico com Sul + Leste não pega Norte; nenhum dia mistura regiões distantes', () => {
+    const plano = planejarPreventivasMes({
+      ...base,
+      regioesAtuacao: { a: ['Zona Sul', 'Zona Leste'], b: ['Zona Norte'], c: ['Zona Leste'] },
+    });
+    const norte = plano.itens.filter((i) => regiaoDe(i.condominio_id) === 'Zona Norte');
+    expect(norte.every((i) => i.tecnico_id === 'b')).toBe(true);
+    const avisos = avaliarRotasPorTecnicoDia(plano.itens.map((i) => ({ tecnico_id: i.tecnico_id, data: i.data, regiao: regiaoDe(i.condominio_id) })));
+    expect(avisos).toEqual([]);
+  });
+
+  it('sem regiões cadastradas o resultado é o mesmo de antes', () => {
+    const sem = planejarPreventivasMes(base);
+    expect(planejarPreventivasMes({ ...base, regioesAtuacao: {} })).toEqual(sem);
+    expect(planejarPreventivasMes({ ...base, regioesAtuacao: { a: [], b: [], c: [] } })).toEqual(sem);
   });
 });
