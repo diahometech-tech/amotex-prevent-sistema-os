@@ -13,6 +13,7 @@ import { notifyN8n } from '@/lib/notify';
 import { avisarCorretiva } from '@/lib/notificacao-corretiva';
 import { vinculosDaOS } from '@/lib/os-vinculos';
 import { chegadaPreencheCondominio } from '@/lib/rastreio';
+import { avaliarFinalizar, horaDeCampoValida, pisoDaOS } from '@/lib/hora-campo';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -171,6 +172,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (camposDeCampo.length > 0 && !podeOperarOS(session, original)) {
       return NextResponse.json({ error: 'Assuma a OS antes de registrar a chegada ou mexer nela.' }, { status: 403 });
     }
+    // Finalizar de novo uma OS já finalizada (a fila offline reenvia quando a
+    // resposta se perdeu): 200 com a OS, sem refazer PDF nem avisos. Cancelada: 409.
+    // `finalizado_em` (hora do toque sem sinal) vale se for plausível (hora-campo.ts).
+    let saidaEm: string | undefined;
+    if (finalizar) {
+      const av = avaliarFinalizar(original, session);
+      if (av === 'ja_finalizada') {
+        return NextResponse.json({ success: true, os: osParaPapel(session.role, original), repetido: true });
+      }
+      if (av === 'cancelada') return NextResponse.json({ error: 'Esta OS foi cancelada.' }, { status: 409 });
+      saidaEm = horaDeCampoValida(rest.finalizado_em, Date.now(), pisoDaOS(original)) ?? undefined;
+    }
     // Técnico só atribui a si mesmo (assumir); passar a OS adiante é do escritório.
     if (session.role === 'tecnico' && rest.tecnico_id !== undefined && rest.tecnico_id !== session.id) {
       return NextResponse.json({ error: 'Só o escritório pode trocar o técnico da OS.' }, { status: 403 });
@@ -319,7 +332,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (finalizar) {
       let os;
       try {
-        os = await Database.finalizarOS(id, updates, session.name);
+        os = await Database.finalizarOS(id, updates, session.name, saidaEm);
       } catch (e) {
         // finalizarOS só lança de propósito FinalizacaoBloqueadaError (trava
         // de qualidade — ver src/lib/os-finalizacao.ts), cujas pendências são

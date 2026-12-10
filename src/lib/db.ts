@@ -383,6 +383,9 @@ export interface ChecklistItem {
   obrigatorio: boolean;
   concluido: boolean;
   concluido_em?: string | null;
+  // Item que o técnico acrescentou SEM SINAL (fila offline): o reenvio traz o
+  // mesmo client_id e a rota devolve o item já gravado em vez de duplicar.
+  client_id?: string;
 }
 
 export interface Foto {
@@ -1519,13 +1522,15 @@ export class Database {
   // assinaturas. A regra mora em pendenciasFinalizacao (src/lib/os-finalizacao.ts),
   // a mesma função que a tela usa pra travar o botão — não duplicar aqui.
   // Assinatura enviada no mesmo PATCH do finalizar já conta.
-  static async finalizarOS(id: string, updates: Partial<OS>, ator?: string): Promise<OS | null> {
+  // `saidaEm`: hora real da finalização quando ela foi feita sem sinal (já
+  // validada por src/lib/hora-campo.ts); sem ela vale a hora do servidor.
+  static async finalizarOS(id: string, updates: Partial<OS>, ator?: string, saidaEm?: string): Promise<OS | null> {
     const atual = await backend().getOSById(id);
     if (!atual) return null;
     const [checklist, fotos] = await Promise.all([backend().getChecklistByOS(id), backend().getFotosByOS(id)]);
     const pendencias = pendenciasFinalizacao({ os: { ...atual, ...stripUndefined(updates) }, checklist, fotos });
     if (pendencias.length > 0) throw new FinalizacaoBloqueadaError(pendencias);
-    const os = await backend().updateOS(id, { ...updates, status: 'finalizada', saida_em: new Date().toISOString() });
+    const os = await backend().updateOS(id, { ...updates, status: 'finalizada', saida_em: saidaEm ?? new Date().toISOString() });
     if (os) {
       await this.createAuditLog({ entidade: 'os', entidade_id: id, acao: 'FINALIZADA', ator: ator || 'usuario' });
     }
@@ -1543,20 +1548,22 @@ export class Database {
       descricao: data.descricao || '',
       obrigatorio: data.obrigatorio ?? true,
       concluido: false,
+      ...(data.client_id ? { client_id: data.client_id } : {}),
     };
     await backend().insertChecklistItem(item);
     return item;
   }
 
-  static async concluirChecklistItem(id: string): Promise<ChecklistItem | null> {
-    return backend().updateChecklistItem(id, { concluido: true, concluido_em: new Date().toISOString() });
+  // `quando`: hora real do toque quando a marcação foi feita sem sinal (já validada).
+  static async concluirChecklistItem(id: string, quando?: string): Promise<ChecklistItem | null> {
+    return backend().updateChecklistItem(id, { concluido: true, concluido_em: quando ?? new Date().toISOString() });
   }
 
   // Marca ou desmarca (item marcado por engano). Desmarcar zera a hora de conclusão.
-  static async setChecklistItemConcluido(id: string, concluido: boolean): Promise<ChecklistItem | null> {
+  static async setChecklistItemConcluido(id: string, concluido: boolean, quando?: string): Promise<ChecklistItem | null> {
     return backend().updateChecklistItem(id, {
       concluido,
-      concluido_em: concluido ? new Date().toISOString() : null,
+      concluido_em: concluido ? (quando ?? new Date().toISOString()) : null,
     });
   }
 

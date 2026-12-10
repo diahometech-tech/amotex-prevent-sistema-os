@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Database } from '@/lib/db';
+import { Database, type Equipamento } from '@/lib/db';
 import { getSessionFromRequest, canAccessCondominio, podeOperarOS } from '@/lib/auth';
 import { podeEditarEquipamento, podeOperarCampo, osEncerrada } from '@/lib/roles';
 import { itemDeEquipamento } from '@/lib/os-checklist-inicial';
@@ -13,6 +13,15 @@ const CLIENT_ID = /^[A-Za-z0-9-]{8,64}$/;
 const REENVIO_MS = 2 * 60 * 1000;
 
 type RouteContext = { params: Promise<{ id: string }> };
+
+// Reenvio de um cadastro que já foi gravado (a resposta se perdeu): devolve o
+// equipamento e, se veio `os_id`, o item "Inspecionar …" que nasceu com ele —
+// a fila offline precisa do id real do item para trocar o id provisório.
+async function respostaRepetida(equipamento: Equipamento, osId: unknown) {
+  const checklist = typeof osId === 'string' && osId ? await Database.getChecklistByOS(osId) : [];
+  const checklistItem = checklist.find((i) => i.equipamento_id === equipamento.id);
+  return NextResponse.json({ success: true, equipamento, ...(checklistItem ? { checklistItem } : {}), repetido: true });
+}
 
 export async function GET(request: NextRequest, context: RouteContext) {
   const { id } = await context.params;
@@ -55,7 +64,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       }
       clientId = body.client_id;
       const ja = (await Database.getEquipamentosByCondominio(id)).find((e) => e.client_id === clientId);
-      if (ja) return NextResponse.json({ success: true, equipamento: ja, repetido: true });
+      if (ja) return respostaRepetida(ja, body.os_id);
     }
     // Valida a OS ANTES de criar qualquer coisa: equipamento sem item no
     // checklist seria um cadastro pela metade.
@@ -108,7 +117,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       // Dois envios do mesmo client_id ao mesmo tempo: o índice único barra o segundo.
       if (clientId && (e as { code?: string } | null)?.code === '23505') {
         const ja = (await Database.getEquipamentosByCondominio(id)).find((x) => x.client_id === clientId);
-        if (ja) return NextResponse.json({ success: true, equipamento: ja, repetido: true });
+        if (ja) return respostaRepetida(ja, body.os_id);
       }
       throw e;
     }

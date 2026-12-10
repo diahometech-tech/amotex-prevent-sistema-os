@@ -240,6 +240,9 @@ async function runSchemaMigration(): Promise<void> {
     -- client_id, e a rota devolve a já gravada em vez de duplicar.
     ALTER TABLE foto ADD COLUMN IF NOT EXISTS client_id TEXT;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_foto_client_id ON foto(client_id) WHERE client_id IS NOT NULL;
+    -- Item de checklist acrescentado sem sinal (fila offline): reenvio não duplica.
+    ALTER TABLE checklist_item ADD COLUMN IF NOT EXISTS client_id TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_checklist_client_id ON checklist_item(os_id, client_id) WHERE client_id IS NOT NULL;
     -- Foto por equipamento na preventiva (16/11) e corretiva aberta de dentro
     -- da preventiva (16/11). Só colunas novas, nulas nas linhas antigas.
     ALTER TABLE foto ADD COLUMN IF NOT EXISTS equipamento_id UUID REFERENCES equipamento(id) ON DELETE SET NULL;
@@ -798,8 +801,8 @@ export const pgBackend: DbBackend = {
   },
   async insertChecklistItem(item) {
     await q(
-      'INSERT INTO checklist_item (id, os_id, equipamento_id, descricao, obrigatorio, concluido, concluido_em) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-      [item.id, item.os_id, item.equipamento_id ?? null, item.descricao, item.obrigatorio, item.concluido, item.concluido_em ?? null]
+      'INSERT INTO checklist_item (id, os_id, equipamento_id, descricao, obrigatorio, concluido, concluido_em, client_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [item.id, item.os_id, item.equipamento_id ?? null, item.descricao, item.obrigatorio, item.concluido, item.concluido_em ?? null, item.client_id ?? null]
     );
   },
   async updateChecklistItem(id, updates) {
