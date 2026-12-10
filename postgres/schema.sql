@@ -205,6 +205,9 @@ CREATE INDEX IF NOT EXISTS idx_escalonamento_alerta ON escalonamento(alerta_id);
 -- Região do condomínio (22/11): agrupa o planejamento e a rota do dia. Opcional.
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS regiao TEXT;
 
+-- Regiões de atuação do técnico (Sugerir por região). Vazio = atende qualquer região.
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS regioes_atuacao TEXT[] NOT NULL DEFAULT '{}';
+
 -- Escala de plantão (22/11): uma linha = alguém de plantão no intervalo.
 -- Pode haver mais de uma pessoa no mesmo intervalo.
 CREATE TABLE IF NOT EXISTS plantao_escala (
