@@ -11,6 +11,7 @@ import { Spinner } from '@/components/ui/EmptyState';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { TrocarSenhaModal } from './TrocarSenhaModal';
 import { FilaEnvioAviso } from './FilaEnvioAviso';
+import { AlertaCorretiva } from './AlertaCorretiva';
 import { AppCelularMenu } from './AppCelularMenu';
 import { AppCelularContext, useAppCelularEstado, type AppCelular } from '@/lib/useAppCelular';
 
@@ -506,6 +507,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {children}
         </main>
       </div>
+      <AlertaCorretiva />
       <TrocarSenhaModal open={trocarSenha} onClose={() => setTrocarSenha(false)} nome={user.name} />
       </AppCelularContext.Provider>
     </UserContext.Provider>

@@ -278,7 +278,8 @@ export async function avisarCorretiva(
     const envios = await Promise.all(
       [...grupos.values()].map((g) => {
         const t = textoPush(evento, os, condominio, tecnico, { periodo, para: g.para });
-        return enviarPushUsuarios(g.ids, { titulo: t.titulo, corpo: t.corpo, url, tag: `os-${os.id}` });
+        // Abertura e atribuição são urgentes (3h pra chegar); "assumida" é só informação.
+        return enviarPushUsuarios(g.ids, { titulo: t.titulo, corpo: t.corpo, url, tag: `os-${os.id}`, urgente: evento !== 'os_corretiva_assumida' });
       })
     );
     for (const r of envios) r.usuariosAlcancados.forEach((id) => alcancadosApp.add(id));
