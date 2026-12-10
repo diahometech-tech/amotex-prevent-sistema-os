@@ -248,7 +248,7 @@ function RotasContent() {
       ? { endereco: enderecoCompleto(cond), mapa: linkMapa(cond), waze: linkWaze(cond), ligar: cond.contato_local ?? null }
       : null;
     return (
-    <Card key={g.condominio_id} style={{ borderLeft: `3px solid ${corDaRegiao(cond?.regiao)}` }}>
+    <Card key={g.condominio_id} className="p-3 sm:p-4" style={{ borderLeft: `3px solid ${corDaRegiao(cond?.regiao)}` }}>
       <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-white">

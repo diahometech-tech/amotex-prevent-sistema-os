@@ -263,7 +263,7 @@ export function SugerirPorRegiao({ onClose, onAplicado }: { onClose: () => void;
                       <AvisoRotaEspalhada key={`${a.tecnico_id}|${a.data}`} texto={a.aviso.texto} detalhe={`${nomeTecnico(a.tecnico_id) ?? 'técnico'}, ${formatarDataCurta(a.data)}`} />
                     ))}
 
-                    <ul className="flex flex-col gap-2 max-h-[50vh] overflow-y-auto" aria-label="Sugestão de técnico por visita">
+                    <ul className="flex flex-col gap-2" aria-label="Sugestão de técnico por visita">
                       {linhas.map((l) => {
                         const tecnico = tecnicoDaLinha(l);
                         const trocada = trocas[l.os_id] !== undefined && trocas[l.os_id] !== l.tecnico_id;
