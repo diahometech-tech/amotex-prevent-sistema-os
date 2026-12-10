@@ -218,6 +218,9 @@ export interface Equipamento {
   // Foto do equipamento (parque de máquinas), tirada na visita — em
   // uploads/equipamentos/<condominio_id>/, servida só a quem acessa o condomínio.
   foto_url?: string;
+  // Chave de reenvio (fila offline do celular): o mesmo client_id no mesmo
+  // condomínio devolve o equipamento já gravado em vez de criar outro.
+  client_id?: string;
   cadastrado_em: string;
 }
 
@@ -1328,6 +1331,7 @@ export class Database {
       modelo: data.modelo,
       potencia_hp: data.potencia_hp,
       foto_url: data.foto_url,
+      ...(data.client_id ? { client_id: data.client_id } : {}),
       cadastrado_em: new Date().toISOString(),
     };
     await backend().insertEquipamento(equipamento);

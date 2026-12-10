@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Database } from '@/lib/db';
 import { getSessionFromRequest, canAccessCondominio } from '@/lib/auth';
 import { podeEditarEquipamento } from '@/lib/roles';
+import { lerCorpoJson } from '@/lib/corpo-requisicao';
 import { validarEquipamento } from '@/lib/equipamento-campos';
 import { saveFotoEquipamentoDataUrl } from '@/lib/uploads';
 
@@ -21,8 +22,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (!(await canAccessCondominio(session, atual.condominio_id))) {
       return NextResponse.json({ error: 'Você não tem acesso a este condomínio.' }, { status: 403 });
     }
-    const body = await request.json();
-    const { dados, erro } = validarEquipamento(body ?? {}, true);
+    const lido = await lerCorpoJson(request);
+    if (lido.resposta) return lido.resposta;
+    const body = lido.corpo ?? {};
+    const { dados, erro } = validarEquipamento(body, true);
     if (erro) return NextResponse.json({ error: erro }, { status: 400 });
     if (typeof body.foto === 'string' && body.foto) {
       const foto = saveFotoEquipamentoDataUrl(body.foto, atual.condominio_id);

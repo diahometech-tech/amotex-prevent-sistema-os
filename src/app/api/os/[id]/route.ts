@@ -1,3 +1,4 @@
+import { lerCorpoJson } from '@/lib/corpo-requisicao';
 import { NextRequest, NextResponse } from 'next/server';
 import { avisarCondominio } from '@/lib/aviso-condominio';
 import { Database, FinalizacaoBloqueadaError, type OS } from '@/lib/db';
@@ -93,7 +94,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   }
 
   try {
-    const body = await request.json();
+    const lido = await lerCorpoJson(request);
+    if (lido.resposta) return lido.resposta;
+    const body = lido.corpo ?? {};
     const {
       a_caminho, finalizar, cancelar, motivo, assinatura_zelador, assinatura_tecnico,
       assinatura_zelador_nome, assinatura_zelador_documento, ...rest

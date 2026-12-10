@@ -233,6 +233,9 @@ async function runSchemaMigration(): Promise<void> {
     ALTER TABLE equipamento ADD COLUMN IF NOT EXISTS categoria TEXT;
     ALTER TABLE equipamento ADD COLUMN IF NOT EXISTS identificacao TEXT;
     ALTER TABLE equipamento ADD COLUMN IF NOT EXISTS foto_url TEXT;
+    -- Cadastro de equipamento reenviado pela fila offline não duplica (client_id por condomínio).
+    ALTER TABLE equipamento ADD COLUMN IF NOT EXISTS client_id TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_equipamento_client_id ON equipamento(condominio_id, client_id) WHERE client_id IS NOT NULL;
     -- Fila de envio offline (16/11): o reenvio de uma foto traz o mesmo
     -- client_id, e a rota devolve a já gravada em vez de duplicar.
     ALTER TABLE foto ADD COLUMN IF NOT EXISTS client_id TEXT;
@@ -564,9 +567,9 @@ export const pgBackend: DbBackend = {
   },
   async insertEquipamento(e) {
     await q(
-      'INSERT INTO equipamento (id, condominio_id, tipo, categoria, identificacao, modelo, potencia_hp, foto_url, cadastrado_em) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      'INSERT INTO equipamento (id, condominio_id, tipo, categoria, identificacao, modelo, potencia_hp, foto_url, cadastrado_em, client_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
       [e.id, e.condominio_id, e.tipo, e.categoria ?? null, e.identificacao ?? null, e.modelo ?? null, e.potencia_hp ?? null,
-       e.foto_url ?? null, e.cadastrado_em]
+       e.foto_url ?? null, e.cadastrado_em, e.client_id ?? null]
     );
   },
   async getEquipamentoById(id) {
@@ -1089,7 +1092,7 @@ function posicaoDaLinha(r: Record<string, unknown>): OsPosicao {
 // NUMERIC volta do pg como string — potencia_hp é número no resto do app.
 function equipamentoDaLinha(row: Record<string, unknown>): Equipamento {
   const e = row as unknown as Equipamento;
-  return { ...e, potencia_hp: row.potencia_hp == null ? undefined : Number(row.potencia_hp) };
+  return { ...e, potencia_hp: row.potencia_hp == null ? undefined : Number(row.potencia_hp), client_id: row.client_id == null ? undefined : String(row.client_id) };
 }
 
 function buildSet(allowed: string[], updates: Record<string, unknown>) {

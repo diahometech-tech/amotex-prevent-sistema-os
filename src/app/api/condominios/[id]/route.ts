@@ -1,3 +1,4 @@
+import { lerCorpoJson } from '@/lib/corpo-requisicao';
 import { NextRequest, NextResponse } from 'next/server';
 import { Database } from '@/lib/db';
 import { getSessionFromRequest, canAccessCondominio, condominioParaPapel, filtrarOSVisiveis, osParaPapel } from '@/lib/auth';
@@ -44,7 +45,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   try {
     const atual = await Database.getCondominioById(id);
     if (!atual) return NextResponse.json({ error: 'Condomínio não encontrado.' }, { status: 404 });
-    const bruto = await request.json();
+    const lido = await lerCorpoJson(request);
+    if (lido.resposta) return lido.resposta;
+    const bruto = lido.corpo;
     const body = corpoPermitidoDoCondominio(session.role, bruto);
     const { dados, erro } = validarCadastro(body);
     if (erro) return NextResponse.json({ error: erro }, { status: 400 });

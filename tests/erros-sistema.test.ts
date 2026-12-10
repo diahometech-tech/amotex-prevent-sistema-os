@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  assinaturaErro, ehRuidoDeTela, formatarAlertaErros, mesclarErro, normalizarMensagem, normalizarRota,
+  assinaturaErro, ehRuidoDeConexao, ehRuidoDeTela, formatarAlertaErros, mesclarErro, normalizarMensagem, normalizarRota,
 } from '../src/lib/erros-sistema';
 import { instalarCapturaConsole } from '../src/lib/erros-servidor';
 import type { ErroSistema } from '../src/lib/db';
@@ -173,6 +173,25 @@ describe('instalarCapturaConsole', () => {
     expect(registrar).toHaveBeenCalledWith({ mensagem: '[aviso-condominio] erro: sem resposta' });
   });
 
+  it('não registra conexão perdida do celular (aborted, ECONNRESET, socket hang up)', () => {
+    const registrar = vi.fn().mockResolvedValue(undefined);
+    preparar(registrar);
+    console.error('Erro ao criar equipamento:', new Error('aborted'));
+    console.error('Erro ao salvar foto:', new Error('read ECONNRESET'));
+    const comCodigo = Object.assign(new Error('falha'), { code: 'ECONNRESET' });
+    console.error('Erro ao finalizar OS:', comCodigo);
+    console.error('Erro ao enviar:', 'socket hang up');
+    console.error('Erro ao ler corpo:', new Error('Premature close'), 'ERR_STREAM_PREMATURE_CLOSE');
+    expect(registrar).not.toHaveBeenCalled();
+  });
+
+  it('continua registrando erro real parecido', () => {
+    const registrar = vi.fn().mockResolvedValue(undefined);
+    preparar(registrar);
+    console.error('Erro ao criar equipamento:', new Error('duplicate key value violates unique constraint'));
+    expect(registrar).toHaveBeenCalledTimes(1);
+  });
+
   it('ignora mensagem de terceiros', () => {
     const registrar = vi.fn().mockResolvedValue(undefined);
     const saida = preparar(registrar);
@@ -212,5 +231,17 @@ describe('instalarCapturaConsole', () => {
     console.error('Erro ao fazer algo:', new Error('z'));
     expect(primeiro).toHaveBeenCalledTimes(1);
     expect(segundo).not.toHaveBeenCalled();
+  });
+});
+
+describe('ehRuidoDeConexao', () => {
+  it('reconhece o erro de produção', () => {
+    expect(ehRuidoDeConexao('Erro ao criar equipamento: aborted', 'Error: aborted\n    at abortIncoming (node:_http_server:800:17)')).toBe(true);
+  });
+  it('olha o código do erro', () => {
+    expect(ehRuidoDeConexao('falha', undefined, 'ECONNRESET')).toBe(true);
+  });
+  it('não pega erro comum', () => {
+    expect(ehRuidoDeConexao('Erro ao finalizar OS: checklist pendente')).toBe(false);
   });
 });

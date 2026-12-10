@@ -199,6 +199,9 @@ CREATE INDEX IF NOT EXISTS idx_os_data_programada ON os(data_programada);
 CREATE INDEX IF NOT EXISTS idx_checklist_os ON checklist_item(os_id);
 CREATE INDEX IF NOT EXISTS idx_foto_os ON foto(os_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_foto_client_id ON foto(client_id) WHERE client_id IS NOT NULL;
+-- Cadastro de equipamento reenviado pela fila offline não duplica.
+ALTER TABLE equipamento ADD COLUMN IF NOT EXISTS client_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_equipamento_client_id ON equipamento(condominio_id, client_id) WHERE client_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_os_origem ON os(os_origem_id);
 CREATE INDEX IF NOT EXISTS idx_escalonamento_alerta ON escalonamento(alerta_id);
 

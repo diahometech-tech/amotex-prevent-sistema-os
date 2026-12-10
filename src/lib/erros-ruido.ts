@@ -35,6 +35,24 @@ export function ehRuidoDeTela(mensagem: string, detalhe?: string): boolean {
   return TRECHOS_DE_RUIDO.some((t) => texto.includes(t));
 }
 
+// Ruído do SERVIDOR: o cliente (celular) perdeu a conexão no meio de uma
+// requisição — "aborted" ao ler o corpo, ECONNRESET, "socket hang up",
+// ERR_STREAM_PREMATURE_CLOSE. É falha de rede do aparelho, não defeito do
+// Sistema, e a fila offline/novo envio resolve. Não vai para o monitor.
+const PADROES_CONEXAO_PERDIDA = [
+  /\baborted\b/i,
+  /\beconnreset\b/i,
+  /\beconnaborted\b/i,
+  /socket hang up/i,
+  /err_stream_premature_close/i,
+  /premature close/i,
+];
+
+export function ehRuidoDeConexao(mensagem: string, detalhe?: string, codigo?: string): boolean {
+  const texto = `${mensagem}\n${detalhe ?? ''}\n${codigo ?? ''}`;
+  return PADROES_CONEXAO_PERDIDA.some((p) => p.test(texto));
+}
+
 // Limites de tamanho dos campos gravados. O corte vale para quem registra (um
 // stack de 200 linhas não pode lotar a tabela) e para o que chega pela API.
 export const LIMITES_ERRO = { mensagem: 500, detalhe: 4000, navegador: 200, rota: 200 } as const;

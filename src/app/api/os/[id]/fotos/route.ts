@@ -1,3 +1,4 @@
+import { lerCorpoJson } from '@/lib/corpo-requisicao';
 import { NextRequest, NextResponse } from 'next/server';
 import { Database } from '@/lib/db';
 import { getSessionFromRequest, podeOperarOS } from '@/lib/auth';
@@ -26,7 +27,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'Esta OS não está com você. Assuma a OS antes de mexer nela.' }, { status: 403 });
   }
   try {
-    const { momento, data, client_id, equipamento_id } = await request.json();
+    const lido = await lerCorpoJson(request);
+    if (lido.resposta) return lido.resposta;
+    const { momento, data, client_id, equipamento_id } = lido.corpo ?? {};
     if (client_id !== undefined && (typeof client_id !== 'string' || !CLIENT_ID.test(client_id))) {
       return NextResponse.json({ error: 'Identificador do envio inválido.' }, { status: 400 });
     }

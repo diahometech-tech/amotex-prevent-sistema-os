@@ -6,8 +6,10 @@ import { itemDeEquipamento } from '@/lib/os-checklist-inicial';
 import { lerInspecaoObrigatoria } from '@/lib/inspecao-equipamento';
 import { validarEquipamento } from '@/lib/equipamento-campos';
 import { saveFotoEquipamentoDataUrl } from '@/lib/uploads';
+import { lerCorpoJson } from '@/lib/corpo-requisicao';
 
 // Janela em que um cadastro idêntico na mesma OS conta como reenvio, não como outro equipamento.
+const CLIENT_ID = /^[A-Za-z0-9-]{8,64}$/;
 const REENVIO_MS = 2 * 60 * 1000;
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -40,7 +42,21 @@ export async function POST(request: NextRequest, context: RouteContext) {
     if (!(await Database.getCondominioById(id))) {
       return NextResponse.json({ error: 'Condomínio não encontrado.' }, { status: 404 });
     }
-    const body = await request.json();
+    // Celular que perdeu sinal no meio do envio: 400 sem log de erro.
+    const lido = await lerCorpoJson(request);
+    if (lido.resposta) return lido.resposta;
+    const body = lido.corpo ?? {};
+    // client_id (opcional): chave de reenvio da futura fila offline. Se já existe
+    // equipamento com ela neste condomínio, devolve o existente em vez de criar outro.
+    let clientId: string | undefined;
+    if (body.client_id !== undefined && body.client_id !== null && body.client_id !== '') {
+      if (typeof body.client_id !== 'string' || !CLIENT_ID.test(body.client_id)) {
+        return NextResponse.json({ error: 'Identificador do envio inválido.' }, { status: 400 });
+      }
+      clientId = body.client_id;
+      const ja = (await Database.getEquipamentosByCondominio(id)).find((e) => e.client_id === clientId);
+      if (ja) return NextResponse.json({ success: true, equipamento: ja, repetido: true });
+    }
     // Valida a OS ANTES de criar qualquer coisa: equipamento sem item no
     // checklist seria um cadastro pela metade.
     let os = null;
@@ -85,7 +101,17 @@ export async function POST(request: NextRequest, context: RouteContext) {
         return NextResponse.json({ success: true, equipamento: repetido, checklistItem, repetido: true });
       }
     }
-    const equipamento = await Database.createEquipamento({ ...dados, condominio_id: id });
+    let equipamento;
+    try {
+      equipamento = await Database.createEquipamento({ ...dados, condominio_id: id, ...(clientId ? { client_id: clientId } : {}) });
+    } catch (e) {
+      // Dois envios do mesmo client_id ao mesmo tempo: o índice único barra o segundo.
+      if (clientId && (e as { code?: string } | null)?.code === '23505') {
+        const ja = (await Database.getEquipamentosByCondominio(id)).find((x) => x.client_id === clientId);
+        if (ja) return NextResponse.json({ success: true, equipamento: ja, repetido: true });
+      }
+      throw e;
+    }
     await Database.createAuditLog({
       entidade: 'equipamento', entidade_id: equipamento.id, acao: 'CRIADO', ator: session.name,
       detalhe: { condominio_id: id, tipo: equipamento.tipo },
