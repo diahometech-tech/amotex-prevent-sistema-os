@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Database, type Contato } from '@/lib/db';
 import { telefonesDoLocal } from '@/lib/endereco';
-import { condominioParaPapel, getSessionFromRequest, isScopedToOwnCondominio } from '@/lib/auth';
+import { condominioParaPapel, getSessionFromRequest, isScopedToOwnCondominio, type SessionUser } from '@/lib/auth';
+import { lerCorpoJson } from '@/lib/corpo-requisicao';
+import { acharParecidos, prepararCadastroTecnico } from '@/lib/cadastro-tecnico';
+import { nivelPadraoDoPapel } from '@/lib/contato-acesso';
+import { enviarPushUsuarios } from '@/lib/push';
 import { isEscritorio, podeEditarCondominio } from '@/lib/roles';
 import { validarCadastro } from '@/lib/financeiro/cadastro';
 
@@ -36,9 +40,64 @@ export async function GET(request: NextRequest) {
   });
 }
 
-// POST /api/condominios — cria condomínio. Só admin.
+// Cadastro rápido do técnico (10/12): chegou num condomínio que não está no
+// sistema. Só os campos de src/lib/cadastro-tecnico.ts (o resto do corpo é
+// descartado), sempre marcado pendente de revisão. Se já existe um condomínio
+// bem parecido, devolve 409 com a lista até ele confirmar que é outro.
+async function cadastrarComoTecnico(request: NextRequest, session: SessionUser) {
+  const lido = await lerCorpoJson(request);
+  if (lido.resposta) return lido.resposta;
+  const prep = prepararCadastroTecnico(lido.corpo && typeof lido.corpo === 'object' ? lido.corpo : {}, session.name, new Date().toISOString());
+  if (!prep.ok) return NextResponse.json({ error: prep.erro }, { status: 400 });
+  const { dados, zelador, confirmarNovo } = prep.valor;
+  try {
+    const parecidos = acharParecidos({ nome: dados.nome ?? '', endereco: dados.endereco, bairro: dados.bairro }, await Database.getCondominios());
+    if (!confirmarNovo && parecidos.some((p) => p.forca === 'forte')) {
+      return NextResponse.json(
+        { error: 'Já existe um condomínio parecido. Confira a lista: se for o mesmo, escolha o que já está cadastrado.', parecidos },
+        { status: 409 }
+      );
+    }
+    const limpo = Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== null && v !== undefined));
+    const condominio = await Database.createCondominio(limpo);
+    await Database.createAuditLog({
+      entidade: 'condominio', entidade_id: condominio.id, acao: 'CADASTRO_RAPIDO_TECNICO', ator: session.name,
+      detalhe: { confirmou_novo: confirmarNovo, parecidos: parecidos.map((p) => p.nome) },
+    });
+    let zeladorCadastrado = false;
+    if (zelador) {
+      await Database.createContato({
+        condominio_id: condominio.id, papel: 'zelador', nome: zelador.nome, canal_preferencial: 'whatsapp',
+        identificador_canal: zelador.telefone, nivel_escalonamento: nivelPadraoDoPapel('zelador'),
+      });
+      zeladorCadastrado = true;
+    }
+    // Avisa o escritório (gestor e secretária) para revisar. Não segura a resposta do técnico.
+    void Database.getUsers()
+      .then((users) =>
+        enviarPushUsuarios(
+          users.filter((u) => u.ativo && isEscritorio(u.papel)).map((u) => u.id),
+          {
+            titulo: 'Condomínio novo para revisar',
+            corpo: `${condominio.nome} foi cadastrado por ${session.name}. Confira os dados.`,
+            url: '/condominios',
+            tag: 'condominio-novo',
+          }
+        )
+      )
+      .catch(() => {});
+    return NextResponse.json({ success: true, condominio: condominioParaPapel(session.role, condominio), zelador_cadastrado: zeladorCadastrado });
+  } catch (e) {
+    console.error('Erro no cadastro rápido de condomínio:', e);
+    return NextResponse.json({ error: 'Erro interno.' }, { status: 500 });
+  }
+}
+
+// POST /api/condominios — cria condomínio. Gestor: cadastro completo.
+// Técnico: cadastro rápido (campos mínimos, fica pendente de revisão).
 export async function POST(request: NextRequest) {
   const session = getSessionFromRequest(request);
+  if (session?.role === 'tecnico') return cadastrarComoTecnico(request, session);
   if (!session || !podeEditarCondominio(session.role)) {
     return NextResponse.json({ error: 'Apenas administradores podem cadastrar condomínios.' }, { status: 403 });
   }

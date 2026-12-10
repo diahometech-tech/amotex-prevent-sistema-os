@@ -10,8 +10,11 @@ import { EmptyState, Spinner } from '@/components/ui/EmptyState';
 import { Modal, ModalHeader } from '@/components/ui/Modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { OSModal } from '@/components/os/OSModal';
+import { PausaTecnico } from '@/components/os/PausaTecnico';
+import { CadastroRapidoCondominio } from '@/components/cadastro/CadastroRapidoCondominio';
+import { sufixoPausa, usePausasEquipe } from '@/lib/usePausasEquipe';
 import { CondominioSelect } from '@/components/cadastro/CondominioSelect';
-import { isEscritorio, podeAbrirOS } from '@/lib/roles';
+import { isEscritorio, podeAbrirOS, podeCadastrarCondominioRapido } from '@/lib/roles';
 import { compararPorPrioridade, computeOsPrioridade, OS_STATUS_LABELS, type OsPrioridade } from '@/lib/os-priority';
 import { formatarDataCurta, hojeISO } from '@/lib/os-agenda';
 import { slaChegada } from '@/lib/os-sla';
@@ -201,6 +204,7 @@ function OsListContent() {
   return (
     <div className="flex-1 flex flex-col min-h-0">
       <NovidadesCard />
+      <PausaTecnico />
       {/* TOPBAR */}
       <div className="px-4 sm:px-8 pt-6 pb-4 border-b border-amx-line">
         <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -358,6 +362,7 @@ function OsListContent() {
           condominios={condominios}
           tecnicos={tecnicos}
           onClose={() => setShowCreate(false)}
+          onCondominioCriado={(c) => setCondominios((prev) => [...prev, c])}
           onCreated={(os, aviso) => {
             setShowCreate(false);
             setOss((prev) => [os, ...prev]);
@@ -508,13 +513,17 @@ function NovaOsForm({
   tecnicos,
   onClose,
   onCreated,
+  onCondominioCriado,
 }: {
   condominios: Condominio[];
   tecnicos: TecnicoLite[];
   onClose: () => void;
   onCreated: (os: OS, aviso?: ResultadoAviso) => void;
+  /** Técnico cadastrou um condomínio novo aqui: a lista da tela entra o novo. */
+  onCondominioCriado?: (c: Condominio) => void;
 }) {
   const user = useAmxUser();
+  const pausasEquipe = usePausasEquipe();
   const ehTecnico = user?.role === 'tecnico';
   const [condominioId, setCondominioId] = useState(condominios[0]?.id || '');
   const [tipo, setTipo] = useState<OsTipo>('preventiva');
@@ -530,6 +539,14 @@ function NovaOsForm({
   const [descricaoProblema, setDescricaoProblema] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Técnico: "Não achou? Cadastrar condomínio" troca o formulário pelo cadastro rápido.
+  const [cadastrando, setCadastrando] = useState(false);
+  const [nomeBuscado, setNomeBuscado] = useState('');
+  const podeCadastrar = podeCadastrarCondominioRapido(user?.role);
+  const abrirCadastro = (termo: string) => {
+    setNomeBuscado(termo);
+    setCadastrando(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -577,6 +594,30 @@ function NovaOsForm({
     }
   };
 
+  if (cadastrando) {
+    return (
+      <>
+        <ModalHeader title="Cadastrar condomínio novo" onClose={() => setCadastrando(false)} />
+        <div className="p-5">
+          <CadastroRapidoCondominio
+            existentes={condominios}
+            nomeInicial={nomeBuscado}
+            onCancelar={() => setCadastrando(false)}
+            onEscolherExistente={(id) => {
+              setCondominioId(id);
+              setCadastrando(false);
+            }}
+            onCriado={(c) => {
+              onCondominioCriado?.(c);
+              setCondominioId(c.id);
+              setCadastrando(false);
+            }}
+          />
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <ModalHeader title="Nova Ordem de Serviço" onClose={onClose} />
@@ -587,7 +628,12 @@ function NovaOsForm({
           <p className="text-[13px] text-amx-muted">
             Você ainda não tem OS em nenhum condomínio. Peça ao escritório para abrir a OS.
           </p>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            {podeCadastrar && (
+              <Button type="button" onClick={() => abrirCadastro('')}>
+                Cadastrar condomínio novo
+              </Button>
+            )}
             <Button type="button" variant="secondary" onClick={onClose}>
               Fechar
             </Button>
@@ -596,7 +642,12 @@ function NovaOsForm({
       ) : (
       <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
         <Field label="Condomínio" required>
-          <CondominioSelect condominios={condominios} valor={condominioId} onChange={setCondominioId} />
+          <CondominioSelect
+            condominios={condominios}
+            valor={condominioId}
+            onChange={setCondominioId}
+            onCadastrarNovo={podeCadastrar ? abrirCadastro : undefined}
+          />
         </Field>
         <Field label="Tipo" required>
           <Select value={tipo} onChange={(e) => setTipo(e.target.value as OsTipo)}>
@@ -653,7 +704,7 @@ function NovaOsForm({
               <option value="">Não atribuído</option>
               {tecnicos.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.nome}
+                  {t.nome}{sufixoPausa(pausasEquipe, t.id)}
                 </option>
               ))}
             </Select>

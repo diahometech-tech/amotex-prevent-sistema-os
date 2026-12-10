@@ -95,6 +95,16 @@
           ]
         },
         {
+          "titulo": "Pausa de almoço dos técnicos",
+          "passos": [
+            "Cada técnico tem 60 minutos de pausa por dia, que pode dividir em várias. Para mudar o tempo, peça ao desenvolvimento: ele fica num lugar só do sistema.",
+            "Em Rotas, o quadro Pausas dos técnicos hoje mostra quem está em pausa, até que horas ela vai, quem estourou (+X min) e quanto cada um já usou. Só aparece se alguém pausou hoje.",
+            "Quando o saldo acaba, o técnico recebe o aviso Sua pausa acabou. A pausa não fecha sozinha: fica Pausa estourada até ele voltar.",
+            "Ao atribuir uma OS (Nova OS ou dentro da OS), o técnico em pausa aparece com (em pausa) ao lado do nome, para você decidir. O técnico em pausa continua recebendo o aviso de corretiva e o prazo de 3h não muda.",
+            "Técnico com OS em andamento não consegue pausar."
+          ]
+        },
+        {
           "titulo": "Condomínios",
           "passos": [
             "Para achar um condomínio, use o campo com a lupa no alto da lista: ele busca por nome, endereço, bairro, cidade e região, sem diferenciar acento nem maiúscula. O mesmo campo de busca existe ao escolher o condomínio numa nova OS e no cadastro de usuário síndico.",
@@ -108,7 +118,10 @@
             "No cadastro, Monitoramento ativo mostra Ligado ou Desligado por escrito. Em condomínio novo ele começa Desligado; ligue só quando houver sensor funcionando.",
             "O técnico pode cadastrar e corrigir contato (nome, papel e telefone) dos condomínios das OS dele, pelo bloco Contatos do condomínio da OS. Excluir contato e mudar a ordem de chamada continuam aqui com você e com a secretária. Os papéis agora incluem Gerente e Portaria.",
             "Como chegar: o quadro amarelo na página do condomínio (e no bloco Local da OS) guarda a dica de acesso, como entrada pela rua de trás ou portão cinza, até 500 letras. Gestor, secretária e técnicos podem editar; o técnico só consegue mudar esse campo. Com a localização no mapa preenchida, os botões Google Maps e Waze usam o ponto exato; sem ela, usam o endereço escrito.",
-            "Equipamentos: na aba Equipamentos, o botão Salvar e cadastrar outro mantém o formulário aberto com a mesma categoria e tipo, para cadastrar várias bombas iguais em sequência."
+            "Equipamentos: na aba Equipamentos, o botão Salvar e cadastrar outro mantém o formulário aberto com a mesma categoria e tipo, para cadastrar várias bombas iguais em sequência.",
+            "Condomínio novo cadastrado pelo técnico no local aparece com o selo Novo — revisar e você recebe um aviso. Use o filtro Para revisar na lista.",
+            "Abra, confira endereço e localização, complete CNPJ, contrato e contatos e toque em Revisado. Enquanto estiver pendente, ele não entra na carteira, nas cobranças nem no planejamento de preventivas, mas o técnico já pode abrir OS nele.",
+            "Se o técnico criou um duplicado, apague o cadastro novo pelo botão de apagar e use o que já existia."
           ]
         },
         {
@@ -228,6 +241,14 @@
         {
           "pergunta": "A sugestão por região mandou um condomínio para o técnico errado.",
           "resposta": "Na própria janela Sugerir por região, troque o técnico na linha do condomínio antes de confirmar. Se o erro vier da região, confira o cadastro do condomínio (campo Região) e as Regiões de cada técnico, e toque em Ver sugestão de novo. Depois de confirmado, mude o técnico dentro da OS: a faixa amarela avisa se o dia dele ficou espalhado."
+        },
+        {
+          "pergunta": "O técnico cadastrou um condomínio que já existia.",
+          "resposta": "Abra o cadastro novo (selo Novo — revisar), confira se é mesmo repetido e apague. O sistema avisa o técnico dos parecidos antes de salvar, mas ele pode confirmar que é outro."
+        },
+        {
+          "pergunta": "Um técnico está com Pausa estourada.",
+          "resposta": "Ligue para ele. A pausa não fecha sozinha: ela só termina quando o técnico toca em Voltar ao trabalho."
         }
       ]
     },
@@ -319,6 +340,14 @@
           ]
         },
         {
+          "titulo": "Pausa de almoço dos técnicos",
+          "passos": [
+            "Em Rotas, o quadro Pausas dos técnicos hoje mostra quem está em pausa até que horas, quem estourou (+X min) e quanto cada um já usou.",
+            "Ao atribuir uma corretiva, o técnico em pausa aparece com (em pausa) ao lado do nome. Ele continua recebendo o aviso de corretiva; a decisão é sua. O prazo de 3h para chegar não muda.",
+            "Técnico com Pausa estourada: ligue para ele; a pausa só termina quando ele toca em Voltar ao trabalho."
+          ]
+        },
+        {
           "titulo": "Mapa ao vivo",
           "passos": [
             "No menu, em Operação, toque em Mapa ao vivo. O mapa mostra os técnicos que estão a caminho, com o nome ao lado do ponto.",
@@ -335,7 +364,9 @@
             "Em Contatos, use o botão de novo contato ou Editar para atualizar nome, telefone e nível de escalonamento.",
             "O contrato (valor, vencimento, reajuste) aparece só para leitura. Mudanças no contrato são com o gestor.",
             "Cadastrar, editar, apagar condomínio e criar acesso de síndico também são com o gestor.",
-            "Na página do condomínio e no bloco Local da OS, o quadro Como chegar traz a dica de acesso (por onde entrar, qual portão). Você e os técnicos podem tocar em Editar para escrever ou corrigir. É o único campo do cadastro que o técnico altera."
+            "Na página do condomínio e no bloco Local da OS, o quadro Como chegar traz a dica de acesso (por onde entrar, qual portão). Você e os técnicos podem tocar em Editar para escrever ou corrigir. É o único campo do cadastro que o técnico altera.",
+            "Condomínio cadastrado pelo técnico no local tem o selo Novo — revisar e chega um aviso no celular. Use o filtro Para revisar.",
+            "Abra e confira nome, endereço e localização (você edita Endereço e mapa). Quando estiver certo, toque em Revisado. CNPJ e contrato o gestor completa."
           ]
         },
         {
@@ -447,6 +478,18 @@
           ]
         },
         {
+          "titulo": "Condomínio que não está no sistema",
+          "passos": [
+            "Primeiro procure de novo: na lista Condomínios ou na Nova OS, digite parte do nome ou da rua. Condomínio pode estar cadastrado com outro nome.",
+            "Não achou? Toque em Não achou? Cadastrar condomínio (na Nova OS, quando a busca não acha nada) ou em + Cadastrar condomínio novo, na tela Condomínios.",
+            "Preencha nome, rua, número e bairro. O CEP sugere a região; você pode trocar. Zelador (nome e telefone) e observação são opcionais.",
+            "Enquanto você digita, o sistema mostra Parecidos já cadastrados. Se for um deles, toque em É este e use o que já existe. Só se for outro condomínio marque Não é nenhum destes.",
+            "Se estiver na frente do condomínio, toque em Usar minha localização atual: o Waze, a rota e a estimativa de chegada passam a funcionar. Confira se você está mesmo no local.",
+            "Toque em Cadastrar condomínio. Ele fica com o selo Aguardando revisão e o escritório recebe um aviso para completar CNPJ e contrato. Você já pode abrir a OS nele. Precisa de internet: sem sinal, tente de novo quando voltar.",
+            "Depois de cadastrado você não altera os dados (só o Como chegar). Se errou algo, avise o escritório."
+          ]
+        },
+        {
           "titulo": "Assumir uma OS",
           "passos": [
             "Abra a OS e toque em Assumir esta OS. A OS passa a ser sua: é só nela que você registra chegada, checklist, fotos, assinaturas e finaliza.",
@@ -467,6 +510,17 @@
             "No alto da rota aparece quantas visitas você já fez no dia, por exemplo 3 de 5 feitas hoje.",
             "O que ficou sem fazer não se perde: as sobras vão sozinhas para o próximo dia útil, na frente da fila, e o resto da fila anda. Você nunca recebe mais que a meta do dia.",
             "Terminou todas as visitas do dia, em dia útil? Aparece o bloco Adiantar: próximas visitas, com as 3 próximas preventivas do mês na sua fila. Pode abrir e fazer; ao clicar em Cheguei no local, a visita passa a ser do dia da chegada. Só preventiva muda de data; corretiva não."
+          ]
+        },
+        {
+          "titulo": "Pausa de almoço",
+          "passos": [
+            "No topo da tela inicial e da Minha rota há a faixa Pausa de almoço. Você tem 60 minutos por dia e pode dividir em mais de uma pausa.",
+            "Toque em Pausar (almoço). A faixa mostra Em pausa — faltam 42 min e a hora em que o saldo acaba. Ao sair, toque em Voltar ao trabalho.",
+            "Não dá para pausar com OS em andamento (depois de Cheguei no local e antes de finalizar). Finalize a visita primeiro.",
+            "Quando os 60 minutos acabam você recebe o aviso Sua pausa acabou e a tela fica vermelha. A pausa não fecha sozinha: continua contando como Pausa estourada (+X min) até você tocar em Voltar ao trabalho, e o gestor vê.",
+            "Durante a pausa você continua recebendo o aviso de corretiva urgente. O prazo de 3h para chegar não muda.",
+            "Sem sinal funciona: o toque fica guardado no celular com a hora certa e sobe sozinho quando o sinal voltar. Aparece na faixa de envios pendentes."
           ]
         },
         {
@@ -626,6 +680,18 @@
         {
           "pergunta": "O condomínio diz que não me vê no mapa.",
           "resposta": "Confira se a OS está aberta na tela e se você permitiu a localização. Abrir outro app ou bloquear a tela interrompe o envio. Volte para a OS e espere alguns segundos: o último envio aparece no bloco."
+        },
+        {
+          "pergunta": "O botão Pausar (almoço) não deixa pausar.",
+          "resposta": "Você está com uma OS em andamento (chegada registrada e visita não finalizada). Finalize a OS e pause em seguida."
+        },
+        {
+          "pergunta": "Fiquei com Pausa estourada.",
+          "resposta": "Toque em Voltar ao trabalho assim que puder. O tempo a mais fica registrado e o gestor vê. Se foi esquecimento, avise o gestor."
+        },
+        {
+          "pergunta": "Cadastrei o condomínio com dado errado.",
+          "resposta": "Avise o escritório: depois de cadastrado, só o gestor e a secretária corrigem. Você só edita o campo Como chegar."
         }
       ]
     },

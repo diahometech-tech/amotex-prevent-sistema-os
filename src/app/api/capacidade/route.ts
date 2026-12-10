@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
     const resultado = calcularCapacidade({
       hoje: hojeISO(),
       oss,
-      condominios: condominios.filter((c) => c.ativo !== false),
+      condominios: condominios.filter((c) => c.ativo !== false && !c.pendente_revisao),
       tecnicos: tecnicosDePreventiva(users).map((u) => u.id),
       meta,
       metaCarteira: carteira.meta,

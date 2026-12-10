@@ -86,6 +86,7 @@ export function CondominioForm({ initial, onSubmit, onCancel, busy = false, some
         : '';
       return `Origem: pela chegada do técnico${dia ? ` em ${dia}` : ''}.`;
     }
+    if (initial.localizacao_origem === 'tecnico') return 'Origem: celular do técnico, no cadastro rápido. Confira no mapa.';
     return 'Origem: informada manualmente.';
   })();
 
