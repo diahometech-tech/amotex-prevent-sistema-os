@@ -35,6 +35,7 @@ async function sincronizar() {
   await processarFila();
 }
 
+const espera = () => new Promise((r) => setTimeout(r, 3)); // criado_em é em ms: itens no mesmo ms não têm ordem
 const OS = '11111111-aaaa-4aaa-8aaa-111111111111';
 
 describe('fila offline do fluxo da OS', () => {
@@ -42,7 +43,9 @@ describe('fila offline do fluxo da OS', () => {
     sinal = false;
     // Finalizar entra ANTES de uma foto na fila (ordem forçada): ainda assim sobe por último.
     await enfileirar({ tipo: 'finalizar', os_id: OS, finalizado_em: '2026-12-10T10:00:00.000Z' });
+    await espera();
     await enfileirar({ tipo: 'checklist_item', os_id: OS, item_id: 'item-1', concluido: true, feito_em: '2026-12-10T09:00:00.000Z' });
+    await espera();
     await enfileirar({ tipo: 'foto', os_id: OS, momento: 'depois', data: 'data:image/jpeg;base64,AAAA' });
     await sincronizar();
     expect(chamadas).toHaveLength(0);
@@ -79,7 +82,9 @@ describe('fila offline do fluxo da OS', () => {
     const eq = await enfileirar({ tipo: 'equipamento', os_id: OS, condominio_id: 'cond-1', corpo: { tipo: 'Bomba', identificacao: 'B1' } });
     const local = idEquipamentoLocal(eq.id);
     const itemLocal = idItemLocal(eq.id);
+    await espera();
     await enfileirar({ tipo: 'foto', os_id: OS, momento: 'antes', data: 'data:image/jpeg;base64,AAAA', equipamento_id: local });
+    await espera();
     await enfileirar({ tipo: 'checklist_item', os_id: OS, item_id: itemLocal, concluido: true, feito_em: '2026-12-10T09:00:00.000Z' });
     respostas = (c) =>
       c.url.includes('/equipamentos')
