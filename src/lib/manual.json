@@ -1,5 +1,5 @@
 {
-  "atualizado": "2026-11-25",
+  "atualizado": "2026-12-10",
   "papeis": [
     {
       "papel": "admin",
@@ -48,7 +48,8 @@
             "Na corretiva, descreva o problema relatado (obrigatório) e informe quem chamou e o telefone. Toda corretiva é urgente: o técnico tem até 3h para chegar.",
             "Escolha a data da visita (define em que dia a OS aparece na rota) e, se já souber, o técnico responsável.",
             "Clique em Criar OS. Na corretiva, os técnicos e gestores recebem o aviso no Telegram e, quem ligou os avisos no app, também na barra de notificações do celular.",
-            "Se aparecer Aviso NÃO enviado, ninguém foi avisado (nem pelo Telegram, nem pelo app): ligue para o técnico."
+            "Se aparecer Aviso NÃO enviado, ninguém foi avisado (nem pelo Telegram, nem pelo app): ligue para o técnico.",
+            "Corretiva urgente: o aviso no app do técnico é mais forte (notificação que não some, vibração longa e, com o app aberto, tela vermelha com som até ele tocar em Ver OS ou Ciente). O navegador não toca com o celular no silencioso. Peça aos técnicos de Android para deixar a notificação do app com som e prioridade alta nas configurações do celular."
           ]
         },
         {
@@ -92,6 +93,7 @@
         {
           "titulo": "Condomínios",
           "passos": [
+            "Para achar um condomínio, use o campo com a lupa no alto da lista: ele busca por nome, endereço, bairro, cidade e região, sem diferenciar acento nem maiúscula. O mesmo campo de busca existe ao escolher o condomínio numa nova OS e no cadastro de usuário síndico.",
             "Em Condomínios, clique em + Novo Condomínio. Digite o CNPJ e toque em Buscar: nome e endereço vêm da Receita.",
             "Preencha o contrato: valor mensal, dia de vencimento, início do contrato, índice de reajuste e preventivas por mês.",
             "No endereço, digite o CEP: o sistema sugere a Região (Centro, Zona Norte, Zona Sul, Zona Leste, Zona Oeste, Grande SP ou Outra). Você pode trocar. A região organiza a rota e o planejamento das preventivas.",
@@ -100,7 +102,9 @@
             "Em Acesso do síndico ao painel, clique em + Criar acesso. O sistema gera a senha e monta a mensagem pronta: clique em Copiar mensagem e envie ao síndico.",
             "Cliente que saiu: Editar e desmarque Contrato ativo (mantém o histórico). Apagar condomínio é só para cadastro de teste ou feito por engano e pede para digitar o nome.",
             "No cadastro, Monitoramento ativo mostra Ligado ou Desligado por escrito. Em condomínio novo ele começa Desligado; ligue só quando houver sensor funcionando.",
-            "O técnico pode cadastrar e corrigir contato (nome, papel e telefone) dos condomínios das OS dele, pelo bloco Contatos do condomínio da OS. Excluir contato e mudar a ordem de chamada continuam aqui com você e com a secretária. Os papéis agora incluem Gerente e Portaria."
+            "O técnico pode cadastrar e corrigir contato (nome, papel e telefone) dos condomínios das OS dele, pelo bloco Contatos do condomínio da OS. Excluir contato e mudar a ordem de chamada continuam aqui com você e com a secretária. Os papéis agora incluem Gerente e Portaria.",
+            "Como chegar: o quadro amarelo na página do condomínio (e no bloco Local da OS) guarda a dica de acesso, como entrada pela rua de trás ou portão cinza, até 500 letras. Gestor, secretária e técnicos podem editar; o técnico só consegue mudar esse campo. Com a localização no mapa preenchida, os botões Google Maps e Waze usam o ponto exato; sem ela, usam o endereço escrito.",
+            "Equipamentos: na aba Equipamentos, o botão Salvar e cadastrar outro mantém o formulário aberto com a mesma categoria e tipo, para cadastrar várias bombas iguais em sequência."
           ]
         },
         {
@@ -314,10 +318,11 @@
         {
           "titulo": "Condomínios",
           "passos": [
-            "Em Condomínios, clique no condomínio para ver endereço, contatos e equipamentos.",
+            "Em Condomínios, use o campo com a lupa para buscar por nome, rua, bairro, cidade ou região (sem se preocupar com acento ou maiúscula). Clique no condomínio para ver endereço, contatos e equipamentos.",
             "Em Contatos, use o botão de novo contato ou Editar para atualizar nome, telefone e nível de escalonamento.",
             "O contrato (valor, vencimento, reajuste) aparece só para leitura. Mudanças no contrato são com o gestor.",
-            "Cadastrar, editar, apagar condomínio e criar acesso de síndico também são com o gestor."
+            "Cadastrar, editar, apagar condomínio e criar acesso de síndico também são com o gestor.",
+            "Na página do condomínio e no bloco Local da OS, o quadro Como chegar traz a dica de acesso (por onde entrar, qual portão). Você e os técnicos podem tocar em Editar para escrever ou corrigir. É o único campo do cadastro que o técnico altera."
           ]
         },
         {
@@ -421,6 +426,14 @@
           ]
         },
         {
+          "titulo": "Buscar um condomínio",
+          "passos": [
+            "Em Condomínios, use o campo com a lupa no alto da lista. Digite parte do nome, da rua, do bairro, da cidade ou da região. Não precisa se preocupar com acento nem com letra maiúscula: \"sao jose\" acha \"São José\".",
+            "A lista vai diminuindo enquanto você digita. Se nada aparecer, o sistema avisa: Nenhum condomínio encontrado para o que você digitou. Apague o texto para ver todos de novo.",
+            "Ao abrir uma nova OS, o campo Condomínio também tem busca: digite o nome e toque no condomínio na lista que aparece."
+          ]
+        },
+        {
           "titulo": "Assumir uma OS",
           "passos": [
             "Abra a OS e toque em Assumir esta OS. A OS passa a ser sua: é só nela que você registra chegada, checklist, fotos, assinaturas e finaliza.",
@@ -447,6 +460,9 @@
           "passos": [
             "O endereço aparece na lista de OS, na Rota do dia e no bloco Local, no alto da OS.",
             "Toque em Google Maps ou em Waze para traçar o caminho no app que você usa.",
+            "No bloco Local da OS e na página do condomínio, o quadro amarelo Como chegar traz a dica de quem já foi: por onde entrar, cor do portão, se o GPS leva para a portaria errada.",
+            "Se o condomínio tiver a localização no mapa cadastrada, os botões Google Maps e Waze levam direto ao ponto exato. Sem localização, eles buscam pelo endereço escrito.",
+            "Descobriu um caminho melhor ou um erro do GPS? Toque em Editar (ou Adicionar, se ainda estiver vazio), escreva a dica em poucas palavras e toque em Salvar. Você só altera o Como chegar; o resto do cadastro continua com o gestor.",
             "Toque em Ligar para chamar o zelador (ou quem chamou, ou o responsável) sem digitar o número.",
             "Se aparecer Endereço não cadastrado, peça ao gestor para completar em Condomínios.",
             "Ao sair para o atendimento, toque em Estou a caminho. O condomínio vê no Painel que você está indo (com seu nome e a hora) e acompanha você no mapa. Só a OS que é sua tem esse botão.",
@@ -477,14 +493,17 @@
           "passos": [
             "Se o condomínio ainda não tem equipamentos, a aba Checklist avisa no topo. Cadastre antes de começar o serviço. Toque em Cadastrar equipamento.",
             "Escolha a categoria e o tipo. Informe onde fica e tire a foto pela câmera. Só categoria e tipo são obrigatórios.",
-            "Toque em Salvar e cadastrar outro para seguir para o próximo equipamento, ou em Salvar para terminar.",
-            "Cada equipamento cadastrado vira na hora um item Inspecionar no checklist da OS. Esqueceu um? Use + Cadastrar outro equipamento no fim da lista."
+            "Toque em Salvar e cadastrar outro para seguir para o próximo equipamento, ou em Salvar para terminar. Depois de Salvar e cadastrar outro, aparece Equipamento salvo. Cadastre o próximo. e o formulário continua aberto, já com a mesma categoria e o mesmo tipo: troque só o que for diferente (por exemplo, a identificação Bomba 2).",
+            "Cada equipamento cadastrado vira na hora um item Inspecionar no checklist da OS. Esqueceu um? Use + Cadastrar outro equipamento no fim da lista.",
+            "Também dá para cadastrar sem estar numa OS: abra o condomínio em Condomínios, vá na aba Equipamentos e toque em Novo equipamento. Lá também existe Salvar e cadastrar outro, útil quando o condomínio tem duas bombas de recalque iguais."
           ]
         },
         {
           "titulo": "Corretiva urgente",
           "passos": [
             "Você recebe o aviso de corretiva no Telegram e, se ligou os avisos no app, também na barra de notificações do celular. O aviso traz o condomínio, o problema e o horário limite de chegada. Ele diz por que chegou a você: \"Horário comercial\" (todos os técnicos recebem; quem estiver mais perto assume), \"Plantão\" (você está de plantão) ou \"Atribuída a você\" (o escritório passou a OS para você). Ao tocar na notificação, a OS abre direto.",
+            "O aviso de corretiva é mais forte que os outros: a notificação fica na tela do celular até você tocar (não some sozinha), vibra bastante e traz o botão Abrir OS. Com o sistema aberto na tela, aparece um aviso vermelho em tela cheia com som repetido, até você tocar em Ver OS ou em Ciente. Se o som não tocar, toque em qualquer lugar da tela para liberar.",
+            "Atenção: o app não toca com o celular no silencioso e não faz o celular tocar como uma ligação. Para o aviso chamar a atenção mesmo com a tela apagada, no Android deixe a notificação do app com som e prioridade alta: abra as configurações do celular, toque em Apps, escolha o app Amotex (ou o Chrome), depois em Notificações, e ative o som e a opção de aparecer na tela (alta prioridade ou urgente). Mantenha também o celular fora do modo Não perturbe.",
             "Abra a OS em Ordens de Serviço e clique em Assumir esta OS. Assim os outros técnicos sabem que você vai.",
             "Ao sair, toque em Estou a caminho. Ao chegar, toque em Cheguei no local (e permita a localização). Isso registra a hora de chegada: o prazo é de 3h a partir da abertura.",
             "Para chegar, use Google Maps ou Waze e Ligar no bloco Local da OS.",
