@@ -113,6 +113,12 @@ const ICONES = {
     </>
   ),
   mais: <path d="M12 5v14M5 12h14" />,
+  lupa: (
+    <>
+      <circle cx="11" cy="11" r="7" />
+      <path d="m21 21-4.3-4.3" />
+    </>
+  ),
   lixeira: <path d="M3 6h18M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6M10 11v6M14 11v6M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />,
 } satisfies Record<string, React.ReactNode>;
 

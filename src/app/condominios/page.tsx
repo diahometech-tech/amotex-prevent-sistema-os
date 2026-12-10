@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
@@ -13,6 +13,8 @@ import { ImportarCondominios } from '@/components/cadastro/ImportarCondominios';
 import { podeEditarCondominio } from '@/lib/roles';
 import { Paginacao } from '@/components/ui/Paginacao';
 import { usePaginacao } from '@/lib/usePaginacao';
+import { CampoBusca } from '@/components/ui/CampoBusca';
+import { filtrarCondominios } from '@/lib/busca-texto';
 import type { Condominio } from '@/lib/db';
 
 interface CondominiosResponse {
@@ -40,7 +42,10 @@ function CondominiosContent() {
   // Incrementa pra recarregar a lista depois de uma importação em lote.
   const [recarregar, setRecarregar] = useState(0);
   const listaRef = useRef<HTMLDivElement>(null);
-  const paginacao = usePaginacao(condominios, { chave: 'condominios' });
+  const [busca, setBusca] = useState('');
+  // Filtra antes de paginar; a página volta para 1 quando o termo muda.
+  const filtrados = useMemo(() => filtrarCondominios(condominios, busca), [condominios, busca]);
+  const paginacao = usePaginacao(filtrados, { chave: 'condominios', redefinirQuando: busca });
 
   useEffect(() => {
     const loadCondominios = async () => {
@@ -157,6 +162,17 @@ function CondominiosContent() {
         />
       ) : (
         <div ref={listaRef} className="space-y-3">
+          <CampoBusca
+            valor={busca}
+            onChange={setBusca}
+            placeholder="Buscar por nome, endereço, bairro, cidade ou região"
+            rotulo="Buscar condomínio"
+          />
+          {filtrados.length === 0 && (
+            <p className="py-8 text-center text-sm text-amx-muted">
+              Nenhum condomínio encontrado para &lsquo;{busca.trim()}&rsquo;
+            </p>
+          )}
           {paginacao.itensDaPagina.map((condominio) => (
             <Link
               key={condominio.id}

@@ -8,6 +8,7 @@ import { EmptyState, Spinner } from '@/components/ui/EmptyState';
 import { Modal, ModalHeader } from '@/components/ui/Modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { OSModal } from '@/components/os/OSModal';
+import { CondominioSelect } from '@/components/cadastro/CondominioSelect';
 import { isEscritorio, podeAbrirOS } from '@/lib/roles';
 import { compararPorPrioridade, computeOsPrioridade, OS_STATUS_LABELS, type OsPrioridade } from '@/lib/os-priority';
 import { formatarDataCurta, hojeISO } from '@/lib/os-agenda';
@@ -589,14 +590,7 @@ function NovaOsForm({
       ) : (
       <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
         <Field label="Condomínio" required>
-          <Select value={condominioId} onChange={(e) => setCondominioId(e.target.value)} required>
-            <option value="">Selecione...</option>
-            {condominios.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
-            ))}
-          </Select>
+          <CondominioSelect condominios={condominios} valor={condominioId} onChange={setCondominioId} />
         </Field>
         <Field label="Tipo" required>
           <Select value={tipo} onChange={(e) => setTipo(e.target.value as OsTipo)}>

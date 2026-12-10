@@ -1,5 +1,6 @@
 'use client';
 
+import { CondominioSelect } from '@/components/cadastro/CondominioSelect';
 import React, { useEffect, useRef, useState } from 'react';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
@@ -377,18 +378,11 @@ function UsuariosContent() {
             )}
             {createForm.papel === 'sindico' && (
               <Field label="Condomínio" required hint="Síndico só enxerga o próprio condomínio" >
-                <Select
-                  value={createForm.condominio_id}
-                  onChange={(e) => setCreateForm({ ...createForm, condominio_id: e.target.value })}
-                  required
-                >
-                  <option value="">Selecione...</option>
-                  {condominios.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome}
-                    </option>
-                  ))}
-                </Select>
+                <CondominioSelect
+                condominios={condominios}
+                valor={createForm.condominio_id}
+                onChange={(id) => setCreateForm({ ...createForm, condominio_id: id })}
+              />
               </Field>
             )}
             <div className="md:col-span-2 flex items-center justify-between gap-4">
@@ -479,19 +473,11 @@ function UsuariosContent() {
           </Field>
           {editForm.papel === 'sindico' && (
             <Field label="Condomínio" required hint="Síndico só enxerga o próprio condomínio">
-              <Select
-                id="editar-condominio"
-                value={editForm.condominio_id}
-                onChange={(e) => setEditForm({ ...editForm, condominio_id: e.target.value })}
-                required
-              >
-                <option value="">Selecione...</option>
-                {condominios.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome}
-                  </option>
-                ))}
-              </Select>
+              <CondominioSelect
+                condominios={condominios}
+                valor={editForm.condominio_id}
+                onChange={(id) => setEditForm({ ...editForm, condominio_id: id })}
+              />
             </Field>
           )}
           {editForm.papel === 'tecnico' && (
