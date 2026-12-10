@@ -1,4 +1,6 @@
-// Fila de envio offline (só no navegador): foto e assinatura da OS.
+// Fila de envio offline (só no navegador): o fluxo da OS sem sinal — foto,
+// assinatura, "a caminho", chegada, item do checklist (marcar/desmarcar e
+// acrescentar), equipamento novo e finalizar a OS.
 //
 // Problema: o técnico trabalha em casa de bombas e subsolo, sem sinal. Antes
 // disto, a foto era mandada direto e, sem rede, dava "Erro de conexão" e se
@@ -26,12 +28,32 @@
 // - "Estou a caminho" sem sinal: guarda a hora do toque (o servidor só aceita
 //   se a OS ainda não tem chegada nem cancelamento).
 // - Assinatura do zelador leva a localização da finalização, quando houve.
+// - Item do checklist: leva a hora do toque (`feito_em`). Marcar e desmarcar o
+//   mesmo item sem sinal ocupa um lugar só: vale o último toque.
+// - Item novo do checklist e equipamento novo: levam client_id (o id do envio);
+//   o servidor não duplica se o reenvio chegar depois de a resposta se perder.
+//   Enquanto não sobem, a tela mostra um id provisório (src/lib/fila-regras.ts);
+//   quando sobem, o id real entra no lugar em foto e marcação que esperavam.
+// - Finalizar leva a hora do toque (`finalizado_em`) e SEMPRE vai depois de todo
+//   o resto da mesma OS. O servidor aceita repetir (OS já finalizada = 200) e,
+//   se recusar (ex.: checklist obrigatório pendente), a finalização fica
+//   marcada como recusada, com o motivo, e a tela avisa o técnico.
 //
 // Se o IndexedDB não estiver disponível (aba anônima de alguns navegadores),
 // a fila funciona só em memória: ainda reenvia enquanto a aba estiver aberta.
-import type { Foto, OS } from './db';
+import type { ChecklistItem, Equipamento, Foto, OS } from './db';
 import type { Localizacao } from './localizacao';
 import { corpoComLocalizacao } from './localizacao-cliente';
+import {
+  dependentesDeIdsLocais,
+  idEnvioChecklistItem,
+  idEquipamentoLocal,
+  idItemLocal,
+  idsLocaisGerados,
+  ordenarParaEnvio,
+  referenciasLocais,
+  trocarIdsLocais,
+} from './fila-regras';
 
 export type ItemFila =
   | {
@@ -84,6 +106,57 @@ export type ItemFila =
       tentativas: number;
       erro?: string;
       recusado?: boolean;
+    }
+  | {
+      id: string;
+      tipo: 'checklist_item';
+      os_id: string;
+      // Pode ser um id provisório (item novo que ainda não subiu).
+      item_id: string;
+      concluido: boolean;
+      // Hora do aparelho no toque.
+      feito_em: string;
+      criado_em: string;
+      tentativas: number;
+      erro?: string;
+      recusado?: boolean;
+    }
+  | {
+      // `id` = client_id do envio.
+      id: string;
+      tipo: 'checklist_novo';
+      os_id: string;
+      descricao: string;
+      obrigatorio: boolean;
+      criado_em: string;
+      tentativas: number;
+      erro?: string;
+      recusado?: boolean;
+    }
+  | {
+      // `id` = client_id do envio. `os_id` vazio = cadastro sem OS (da página do condomínio).
+      id: string;
+      tipo: 'equipamento';
+      os_id: string;
+      condominio_id: string;
+      // Corpo do cadastro (com a foto em data URL já reduzida), sem os_id nem client_id.
+      corpo: Record<string, unknown>;
+      criado_em: string;
+      tentativas: number;
+      erro?: string;
+      recusado?: boolean;
+    }
+  | {
+      id: string;
+      tipo: 'finalizar';
+      os_id: string;
+      // Hora do aparelho no toque em "Finalizar OS".
+      finalizado_em: string;
+      localizacao?: Localizacao;
+      criado_em: string;
+      tentativas: number;
+      erro?: string;
+      recusado?: boolean;
     };
 
 export type ItemAssinatura = Extract<ItemFila, { tipo: 'assinatura' }>;
@@ -94,6 +167,10 @@ export type EventoFila =
   | { tipo: 'assinatura_enviada'; item: ItemFila; os: OS }
   | { tipo: 'chegada_enviada'; item: ItemFila; os: OS }
   | { tipo: 'a_caminho_enviado'; item: ItemFila; os: OS }
+  | { tipo: 'checklist_item_enviado'; item: ItemFila; checklistItem: ChecklistItem }
+  | { tipo: 'checklist_novo_enviado'; item: ItemFila; checklistItem: ChecklistItem }
+  | { tipo: 'equipamento_enviado'; item: ItemFila; equipamento: Equipamento; checklistItem?: ChecklistItem }
+  | { tipo: 'finalizar_enviado'; item: ItemFila; os: OS }
   | { tipo: 'sessao_expirada' };
 
 const DB_NOME = 'amotex-fila-envio';
@@ -213,20 +290,34 @@ type NovoItem =
   | { tipo: 'foto'; os_id: string; momento: 'antes' | 'depois'; equipamento_id?: string; data: string }
   | { tipo: 'assinatura'; os_id: string; papel: 'tecnico' | 'zelador'; data: string; nome?: string; documento?: string; localizacao?: Localizacao }
   | { tipo: 'chegada'; os_id: string; entrada_em: string; localizacao?: Localizacao }
-  | { tipo: 'a_caminho'; os_id: string; a_caminho_em: string };
+  | { tipo: 'a_caminho'; os_id: string; a_caminho_em: string }
+  | { tipo: 'checklist_item'; os_id: string; item_id: string; concluido: boolean; feito_em: string }
+  | { tipo: 'checklist_novo'; os_id: string; descricao: string; obrigatorio: boolean }
+  | { tipo: 'equipamento'; os_id: string; condominio_id: string; corpo: Record<string, unknown> }
+  | { tipo: 'finalizar'; os_id: string; finalizado_em: string; localizacao?: Localizacao };
 
 /** Guarda no aparelho e já tenta mandar. Devolve o item gravado. */
 export async function enfileirar(novo: NovoItem): Promise<ItemFila> {
   const base = { criado_em: new Date().toISOString(), tentativas: 0 };
-  const item: ItemFila =
-    novo.tipo === 'foto'
-      ? { ...novo, ...base, id: novoId() }
-      : novo.tipo === 'chegada'
-        ? { ...novo, ...base, id: `chegada-${novo.os_id}` }
-        : novo.tipo === 'a_caminho'
-          ? { ...novo, ...base, id: `a-caminho-${novo.os_id}` }
-          : // Assinatura: id fixo por OS + papel — a nova substitui a que ainda não subiu.
-          { ...novo, ...base, id: `assinatura-${novo.os_id}-${novo.papel}` };
+  const item: ItemFila = (() => {
+    switch (novo.tipo) {
+      case 'foto':
+      case 'checklist_novo':
+      case 'equipamento':
+        return { ...novo, ...base, id: novoId() };
+      case 'chegada':
+        return { ...novo, ...base, id: `chegada-${novo.os_id}` };
+      case 'a_caminho':
+        return { ...novo, ...base, id: `a-caminho-${novo.os_id}` };
+      // Id fixo: o toque novo substitui o que ainda não subiu.
+      case 'checklist_item':
+        return { ...novo, ...base, id: idEnvioChecklistItem(novo.os_id, novo.item_id) };
+      case 'finalizar':
+        return { ...novo, ...base, id: `finalizar-${novo.os_id}` };
+      case 'assinatura':
+        return { ...novo, ...base, id: `assinatura-${novo.os_id}-${novo.papel}` };
+    }
+  })();
   await gravar(item);
   emitir({ tipo: 'mudou' });
   void processarFila();
@@ -240,50 +331,148 @@ export async function descartarItem(id: string): Promise<void> {
 
 type Resultado = 'ok' | 'tentar_depois' | 'recusado' | 'sessao';
 
+// Sinal fraco pode deixar o pedido pendurado pra sempre e travar a fila inteira.
+// Passou do tempo: conta como sem conexão e tenta de novo na próxima rodada. É
+// seguro porque todo envio é repetível (client_id, id fixo ou "já está assim").
+const TEMPO_ENVIO_MS = 60_000;
+
+async function fetchComTempo(url: string, init: RequestInit): Promise<Response> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TEMPO_ENVIO_MS);
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function pedidoDoItem(item: ItemFila): { url: string; metodo: 'POST' | 'PATCH'; corpo: unknown } {
+  switch (item.tipo) {
+    case 'foto':
+      return {
+        url: `/api/os/${item.os_id}/fotos`,
+        metodo: 'POST',
+        corpo: {
+          momento: item.momento,
+          data: item.data,
+          client_id: item.id,
+          ...(item.equipamento_id ? { equipamento_id: item.equipamento_id } : {}),
+        },
+      };
+    case 'checklist_item':
+      return {
+        url: `/api/os/${item.os_id}/checklist/${item.item_id}`,
+        metodo: 'PATCH',
+        corpo: { concluido: item.concluido, feito_em: item.feito_em },
+      };
+    case 'checklist_novo':
+      return {
+        url: `/api/os/${item.os_id}/checklist`,
+        metodo: 'POST',
+        corpo: { descricao: item.descricao, obrigatorio: item.obrigatorio, client_id: item.id },
+      };
+    case 'equipamento':
+      return {
+        url: `/api/condominios/${item.condominio_id}/equipamentos`,
+        metodo: 'POST',
+        corpo: { ...item.corpo, ...(item.os_id ? { os_id: item.os_id } : {}), client_id: item.id },
+      };
+    case 'finalizar':
+      return {
+        url: `/api/os/${item.os_id}`,
+        metodo: 'PATCH',
+        corpo: { finalizar: true, finalizado_em: item.finalizado_em, ...corpoComLocalizacao('finalizacao', item.localizacao ?? null) },
+      };
+    case 'chegada':
+      return {
+        url: `/api/os/${item.os_id}`,
+        metodo: 'PATCH',
+        corpo: { entrada_em: item.entrada_em, status: 'em_andamento', ...corpoComLocalizacao('chegada', item.localizacao ?? null) },
+      };
+    case 'a_caminho':
+      return { url: `/api/os/${item.os_id}`, metodo: 'PATCH', corpo: { a_caminho: true, a_caminho_em: item.a_caminho_em } };
+    case 'assinatura':
+      return {
+        url: `/api/os/${item.os_id}`,
+        metodo: 'PATCH',
+        corpo:
+          item.papel === 'tecnico'
+            ? { assinatura_tecnico: item.data }
+            : {
+                ...corpoComLocalizacao('finalizacao', item.localizacao ?? null),
+                assinatura_zelador: item.data,
+                ...(item.nome ? { assinatura_zelador_nome: item.nome } : {}),
+                ...(item.documento ? { assinatura_zelador_documento: item.documento } : {}),
+              },
+      };
+  }
+}
+
+/** Troca os ids provisórios pelos reais em tudo que ficou esperando na fila. */
+async function aplicarMapaDeIds(mapa: Record<string, string>): Promise<void> {
+  for (const item of await listarFila()) {
+    const trocado = trocarIdsLocais(item, mapa);
+    if (trocado) await gravar(trocado);
+  }
+}
+
+/** Equipamento ou item recusado: o que dependia dele não tem como subir. */
+async function recusarDependentes(item: ItemFila): Promise<void> {
+  const ids = idsLocaisGerados(item);
+  if (ids.length === 0) return;
+  for (const dep of dependentesDeIdsLocais(await listarFila(), ids)) {
+    await atualizar(dep, {
+      recusado: true,
+      tentativas: dep.tentativas + 1,
+      erro: 'O equipamento ou item anterior não foi aceito, então este envio também não pôde subir.',
+    });
+  }
+}
+
+async function aoEnviar(item: ItemFila, json: Record<string, any>): Promise<void> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  // Primeiro os ids reais, depois apagar: se o aparelho fechar no meio, o
+  // reenvio devolve os mesmos ids (client_id) e nada se perde.
+  if (item.tipo === 'equipamento' && json.equipamento?.id) {
+    const mapa: Record<string, string> = { [idEquipamentoLocal(item.id)]: json.equipamento.id };
+    if (json.checklistItem?.id) mapa[idItemLocal(item.id)] = json.checklistItem.id;
+    await aplicarMapaDeIds(mapa);
+  }
+  if (item.tipo === 'checklist_novo' && json.item?.id) await aplicarMapaDeIds({ [idItemLocal(item.id)]: json.item.id });
+  if (await aindaIgual(item)) await apagar(item.id);
+  if (item.tipo === 'foto' && json.foto) emitir({ tipo: 'foto_enviada', item, foto: json.foto });
+  if (item.tipo === 'assinatura' && json.os) emitir({ tipo: 'assinatura_enviada', item, os: json.os });
+  if (item.tipo === 'chegada' && json.os) emitir({ tipo: 'chegada_enviada', item, os: json.os });
+  if (item.tipo === 'a_caminho' && json.os) emitir({ tipo: 'a_caminho_enviado', item, os: json.os });
+  if (item.tipo === 'checklist_item' && json.item) emitir({ tipo: 'checklist_item_enviado', item, checklistItem: json.item });
+  if (item.tipo === 'checklist_novo' && json.item) emitir({ tipo: 'checklist_novo_enviado', item, checklistItem: json.item });
+  if (item.tipo === 'equipamento' && json.equipamento) {
+    emitir({ tipo: 'equipamento_enviado', item, equipamento: json.equipamento, ...(json.checklistItem ? { checklistItem: json.checklistItem } : {}) });
+  }
+  if (item.tipo === 'finalizar' && json.os) emitir({ tipo: 'finalizar_enviado', item, os: json.os });
+}
+
 async function enviar(item: ItemFila): Promise<Resultado> {
+  // Ainda com id provisório: o equipamento/item de que ele depende não subiu
+  // (foi descartado ou recusado). Mandar assim só daria erro no servidor.
+  if (referenciasLocais(item).length > 0) {
+    await atualizar(item, { recusado: true, tentativas: item.tentativas + 1, erro: 'O equipamento ou item anterior não foi enviado.' });
+    return 'recusado';
+  }
+  const pedido = pedidoDoItem(item);
   let res: Response;
   try {
-    res =
-      item.tipo === 'foto'
-        ? await fetch(`/api/os/${item.os_id}/fotos`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              momento: item.momento,
-              data: item.data,
-              client_id: item.id,
-              ...(item.equipamento_id ? { equipamento_id: item.equipamento_id } : {}),
-            }),
-          })
-        : await fetch(`/api/os/${item.os_id}`, {
-            method: 'PATCH',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(
-              item.tipo === 'chegada'
-                ? { entrada_em: item.entrada_em, status: 'em_andamento', ...corpoComLocalizacao('chegada', item.localizacao ?? null) }
-                : item.tipo === 'a_caminho'
-                  ? { a_caminho: true, a_caminho_em: item.a_caminho_em }
-                  : item.papel === 'tecnico'
-                    ? { assinatura_tecnico: item.data }
-                    : {
-                      ...corpoComLocalizacao('finalizacao', item.localizacao ?? null),
-                      assinatura_zelador: item.data,
-                      ...(item.nome ? { assinatura_zelador_nome: item.nome } : {}),
-                      ...(item.documento ? { assinatura_zelador_documento: item.documento } : {}),
-                    }
-            ),
-          });
+    res = await fetchComTempo(pedido.url, {
+      method: pedido.metodo,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pedido.corpo),
+    });
   } catch {
     await atualizar(item, { tentativas: item.tentativas + 1, erro: 'Sem conexão' });
     return 'tentar_depois';
   }
   const json = await res.json().catch(() => ({}));
   if (res.ok) {
-    if (await aindaIgual(item)) await apagar(item.id);
-    if (item.tipo === 'foto' && json.foto) emitir({ tipo: 'foto_enviada', item, foto: json.foto });
-    if (item.tipo === 'assinatura' && json.os) emitir({ tipo: 'assinatura_enviada', item, os: json.os });
-    if (item.tipo === 'chegada' && json.os) emitir({ tipo: 'chegada_enviada', item, os: json.os });
-    if (item.tipo === 'a_caminho' && json.os) emitir({ tipo: 'a_caminho_enviado', item, os: json.os });
+    await aoEnviar(item, json);
     return 'ok';
   }
   if (res.status === 401) {
@@ -295,6 +484,7 @@ async function enviar(item: ItemFila): Promise<Resultado> {
     return 'tentar_depois';
   }
   await atualizar(item, { tentativas: item.tentativas + 1, recusado: true, erro: json.error || `Recusado (${res.status})` });
+  await recusarDependentes(item);
   return 'recusado';
 }
 
@@ -305,8 +495,14 @@ export function processarFila(): Promise<void> {
   if (processando) return processando;
   const rodada = (async () => {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
-    const itens = (await listarFila()).filter((i) => !i.recusado);
-    for (const item of itens) {
+    // Pega a fila de novo a cada item: a troca de ids provisórios e as recusas em
+    // cadeia mudam os itens que ainda faltam enviar.
+    let itens = ordenarParaEnvio((await listarFila()).filter((i) => !i.recusado));
+    const jaVistos = new Set<string>();
+    while (itens.length > 0) {
+      const item = itens.find((i) => !jaVistos.has(`${i.id}|${i.criado_em}`));
+      if (!item) break;
+      jaVistos.add(`${item.id}|${item.criado_em}`);
       const r = await enviar(item);
       emitir({ tipo: 'mudou' });
       if (r === 'sessao') {
@@ -314,6 +510,7 @@ export function processarFila(): Promise<void> {
         return;
       }
       if (r === 'tentar_depois') return; // rede caiu: espera a próxima rodada
+      itens = ordenarParaEnvio((await listarFila()).filter((i) => !i.recusado));
     }
   })();
   processando = rodada;
