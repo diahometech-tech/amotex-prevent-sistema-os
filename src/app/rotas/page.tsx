@@ -20,6 +20,8 @@ import { podeOperarCampo, podePlanejarPreventivas, podeVerRotaDeTodos } from '@/
 import { computeOsPrioridade, resumoRotasPorCondominio, OS_STATUS_LABELS, type RotaCondominio } from '@/lib/os-priority';
 import { ehDiaUtil, formatarDataCurta, hojeISO, montarRotaDoDia, somarDias } from '@/lib/os-agenda';
 import { slaChegada, textoChegada } from '@/lib/os-sla';
+import { ehApoioDoTecnico } from '@/lib/os-ajuda';
+import { ehRetorno } from '@/lib/os-retorno';
 import { preventivaAberta } from '@/lib/reorganizar-fila';
 import { enfileirar, ouvirFila } from '@/lib/fila-envio';
 import { useFilaEnvio } from '@/lib/useFilaEnvio';
@@ -138,9 +140,14 @@ function RotasContent() {
   const doTecnico = useMemo(() => {
     // Técnico só tem a própria rota: a lista dele traz também corretivas sem
     // técnico (pra assumir), que ficam na tela de OS, não aqui.
-    if (!verTodos) return oss.filter((o) => o.tecnico_id === user?.id);
+    // Inclui as OS em que ele é técnico de APOIO (selo "Apoio" no cartão).
+    if (!verTodos) return oss.filter((o) => o.tecnico_id === user?.id || ehApoioDoTecnico(o, user?.id));
     let lista = oss;
-    if (filtroTecnico) lista = filtroTecnico === SEM_TECNICO ? lista.filter((o) => !o.tecnico_id) : lista.filter((o) => o.tecnico_id === filtroTecnico);
+    if (filtroTecnico) {
+      lista = filtroTecnico === SEM_TECNICO
+        ? lista.filter((o) => !o.tecnico_id)
+        : lista.filter((o) => o.tecnico_id === filtroTecnico || ehApoioDoTecnico(o, filtroTecnico));
+    }
     if (filtroRegiao) {
       const regiaoDe = (o: OS) => condominioPorId.get(o.condominio_id)?.regiao ?? '';
       lista = lista.filter((o) => (filtroRegiao === SEM_REGIAO ? !regiaoDe(o) : regiaoDe(o) === filtroRegiao));
@@ -289,6 +296,8 @@ function RotasContent() {
           const prioridade = computeOsPrioridade(os);
           const atrasada = os.tipo === 'preventiva' && !!os.data_programada && os.data_programada < dia;
           const sla = slaChegada(os);
+          // Apoio vê a OS na rota, mas quem registra a chegada é o responsável.
+          const souApoio = user?.role === 'tecnico' && os.tecnico_id !== user.id && ehApoioDoTecnico(os, user.id);
           return (
             <div
               key={os.id}
@@ -305,7 +314,7 @@ function RotasContent() {
                 />
                 <div className="min-w-0 flex-1">
                   <p className="text-xs font-semibold text-white truncate">
-                    {os.tipo === 'preventiva' ? 'Preventiva' : 'Corretiva'}
+                    {os.tipo === 'preventiva' ? 'Preventiva' : ehRetorno(os) ? 'Retorno' : 'Corretiva'}
                     {(os.descricao_problema || os.observacao) && ` · ${os.descricao_problema || os.observacao}`}
                   </p>
                   <p className="text-[11px] text-amx-muted truncate">
@@ -331,6 +340,7 @@ function RotasContent() {
                     </p>
                   )}
                 </div>
+                {souApoio && <Badge tone="info">Apoio</Badge>}
                 <Badge tone={prioridade.nivel === 'urgente' ? 'red' : prioridade.nivel === 'alta' ? 'warning' : 'info'}>
                   {prioridade.label}
                 </Badge>
@@ -345,7 +355,7 @@ function RotasContent() {
                   <Icon name="nuvemEnvio" size={14} />
                   {textoChegada(chegadaPendente(os.id)!.entrada_em)} (aguardando envio)
                 </span>
-              ) : podeOperarCampo(user?.role) ? (
+              ) : podeOperarCampo(user?.role) && !souApoio ? (
                 <Button
                   variant="secondary"
                   size="sm"

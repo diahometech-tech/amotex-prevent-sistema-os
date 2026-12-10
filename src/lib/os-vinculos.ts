@@ -3,12 +3,17 @@
 // preventiva e ao equipamento. Servidor apenas (usa Database).
 import { Database, type Equipamento, type OS } from './db';
 import { filtrarOSVisiveis, type SessionUser } from './auth';
+import { ehRetorno } from './os-retorno';
 
 export interface VinculosOS {
   /** Corretiva aberta de uma preventiva: a preventiva de origem. */
   origem: Pick<OS, 'id' | 'tipo' | 'status' | 'data_programada' | 'criado_em'> | null;
-  /** Preventiva: corretivas abertas a partir dela. */
+  /** Preventiva: corretivas abertas a partir dela (sem o retorno, que tem lista própria). */
   corretivas: Pick<OS, 'id' | 'status' | 'descricao_problema' | 'equipamento_id' | 'criado_em'>[];
+  /** OS de retorno aberta a partir desta (retirada/reinstalação, aguardando peça). */
+  retornos: Pick<OS, 'id' | 'status' | 'aguardando' | 'aguardando_desde' | 'previsao_retorno' | 'data_programada' | 'criado_em'>[];
+  /** Esta OS é um retorno: a origem acima é a visita anterior. */
+  eh_retorno: boolean;
   /** Equipamento ligado à OS (corretiva aberta da preventiva). */
   equipamento: Pick<Equipamento, 'id' | 'tipo' | 'identificacao' | 'modelo'> | null;
 }
@@ -24,7 +29,9 @@ export async function vinculosDaOS(os: OS, session?: SessionUser): Promise<Vincu
   const candidataOrigem = os.os_origem_id ? doCondominio.find((o) => o.id === os.os_origem_id) : undefined;
   const origemOS = candidataOrigem && session ? (await filtrarOSVisiveis(session, [candidataOrigem]))[0] : candidataOrigem;
   const ligadas = doCondominio.filter((o) => o.os_origem_id === os.id);
-  const corretivasVisiveis = session ? await filtrarOSVisiveis(session, ligadas) : ligadas;
+  const visiveis = session ? await filtrarOSVisiveis(session, ligadas) : ligadas;
+  const corretivasVisiveis = visiveis.filter((o) => !ehRetorno(o));
+  const retornosVisiveis = visiveis.filter((o) => ehRetorno(o));
   const eq = os.equipamento_id ? equipamentos.find((e) => e.id === os.equipamento_id) : undefined;
   return {
     origem: origemOS
@@ -46,6 +53,18 @@ export async function vinculosDaOS(os: OS, session?: SessionUser): Promise<Vincu
         equipamento_id: o.equipamento_id,
         criado_em: o.criado_em,
       })),
+    retornos: retornosVisiveis
+      .sort((a, b) => new Date(a.criado_em).getTime() - new Date(b.criado_em).getTime())
+      .map((o) => ({
+        id: o.id,
+        status: o.status,
+        aguardando: o.aguardando,
+        aguardando_desde: o.aguardando_desde,
+        previsao_retorno: o.previsao_retorno,
+        data_programada: o.data_programada,
+        criado_em: o.criado_em,
+      })),
+    eh_retorno: ehRetorno(os),
     equipamento: eq ? { id: eq.id, tipo: eq.tipo, identificacao: eq.identificacao, modelo: eq.modelo } : null,
   };
 }

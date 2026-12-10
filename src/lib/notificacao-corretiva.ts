@@ -21,6 +21,8 @@ import { escaparMarkdown } from './telegram-texto';
 import { escolherDestinatarios, plantonistasEm } from './plantao';
 import { enderecoCompleto } from './endereco';
 import { enviarPushUsuarios, usuariosComPush } from './push';
+import { ehCorretivaPlanejada } from './os-retorno';
+import { formatarDataCurta } from './os-agenda';
 
 export interface Destinatario {
   nome: string;
@@ -159,12 +161,32 @@ export interface OpcoesAvisoCorretiva {
   ignorarId?: string;
 }
 
+// OS de retorno (retirada/reinstalação, aguardando peça) é PLANEJADA: não tem
+// prazo de 3h, não aciona plantão, Telegram nem alerta vermelho. Só quando o
+// escritório agenda e atribui o técnico ele recebe um aviso comum no app.
+async function avisarRetornoAgendado(evento: EventoAvisoCorretiva, os: OS): Promise<ResultadoAviso> {
+  const semAviso = (motivo: string): ResultadoAviso => ({ enviado: false, destinatarios: 0, motivo });
+  if (evento !== 'os_corretiva_atribuida' || !os.tecnico_id) return semAviso('OS de retorno (planejada): sem aviso urgente');
+  const condominio = await Database.getCondominioById(os.condominio_id);
+  if (!condominio) return semAviso('condomínio não encontrado');
+  const r = await enviarPushUsuarios([os.tecnico_id], {
+    titulo: `Retorno agendado — ${condominio.nome}`,
+    corpo: os.data_programada ? `Reinstalação/retorno no dia ${formatarDataCurta(os.data_programada)}.` : 'Retorno atribuído a você, ainda sem data.',
+    url: `/?os=${os.id}`,
+    tag: `os-${os.id}`,
+  });
+  return r.usuariosAlcancados.length > 0
+    ? { enviado: true, destinatarios: r.usuariosAlcancados.length, viaApp: r.usuariosAlcancados.length }
+    : semAviso('o técnico não tem o app ligado (OS de retorno é planejada, sem Telegram)');
+}
+
 export async function avisarCorretiva(
   evento: EventoAvisoCorretiva,
   os: OS,
   opcoes: OpcoesAvisoCorretiva = {}
 ): Promise<ResultadoAviso> {
   if (os.tipo !== 'corretiva') return { enviado: false, destinatarios: 0, motivo: 'não é corretiva' };
+  if (ehCorretivaPlanejada(os)) return avisarRetornoAgendado(evento, os);
   const [condominio, tecnico, usuarios, escala] = await Promise.all([
     Database.getCondominioById(os.condominio_id),
     os.tecnico_id ? Database.getUserById(os.tecnico_id) : Promise.resolve(null),
@@ -335,6 +357,7 @@ export function mensagemCorretivaCancelada(os: OS, condominio: Condominio, motiv
 
 export async function avisarCancelamentoCorretiva(os: OS, motivo: string): Promise<ResultadoAviso> {
   if (os.tipo !== 'corretiva') return { enviado: false, destinatarios: 0, motivo: 'não é corretiva' };
+  if (ehCorretivaPlanejada(os)) return { enviado: false, destinatarios: 0, motivo: 'OS de retorno (planejada)' };
   const [condominio, tecnico, usuarios, idsAbertura] = await Promise.all([
     Database.getCondominioById(os.condominio_id),
     os.tecnico_id ? Database.getUserById(os.tecnico_id) : Promise.resolve(null),

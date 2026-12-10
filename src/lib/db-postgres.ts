@@ -263,6 +263,21 @@ async function runSchemaMigration(): Promise<void> {
     ALTER TABLE os ADD COLUMN IF NOT EXISTS finalizacao_lat DOUBLE PRECISION;
     ALTER TABLE os ADD COLUMN IF NOT EXISTS finalizacao_lng DOUBLE PRECISION;
     ALTER TABLE os ADD COLUMN IF NOT EXISTS finalizacao_precisao_m DOUBLE PRECISION;
+    -- Retorno (retirada/reinstalação, aguardando peça) e pedir ajuda/apoio
+    -- (Lote 2). Só colunas novas, nulas nas linhas antigas.
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS tipo_vinculo TEXT;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS aguardando TEXT;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS aguardando_desde TIMESTAMPTZ;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS previsao_retorno DATE;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS retorno_equipamentos TEXT[];
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS ajuda_pedida_em TIMESTAMPTZ;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS ajuda_motivo TEXT;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS ajuda_obs TEXT;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS ajuda_atendida_em TIMESTAMPTZ;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS ajuda_atendida_por TEXT;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS tecnicos_apoio TEXT[];
+    -- Um retorno ativo por OS de origem: finalizar de novo (fila offline) nunca duplica.
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_os_retorno_unico ON os(os_origem_id) WHERE tipo_vinculo = 'retorno' AND status <> 'cancelada';
     -- Contato do condomínio ganha "gerente" e "portaria" (técnico cadastra em
     -- campo). Não depende do nome do constraint: se nenhum CHECK de papel já
     -- cita 'portaria', derruba os que citam papel e recria um só. Idempotente.
@@ -763,13 +778,15 @@ export const pgBackend: DbBackend = {
   },
   async insertOS(os) {
     await q(
-      `INSERT INTO os (id, condominio_id, tipo, origem, alerta_id, status, prioridade, tecnico_id, entrada_em, saida_em, observacao, assinatura_zelador_url, assinatura_tecnico_url, pdf_url, criado_em, data_programada, solicitante_nome, solicitante_telefone, descricao_problema, os_origem_id, equipamento_id, canal_abertura)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+      `INSERT INTO os (id, condominio_id, tipo, origem, alerta_id, status, prioridade, tecnico_id, entrada_em, saida_em, observacao, assinatura_zelador_url, assinatura_tecnico_url, pdf_url, criado_em, data_programada, solicitante_nome, solicitante_telefone, descricao_problema, os_origem_id, equipamento_id, canal_abertura, tipo_vinculo, aguardando, aguardando_desde, previsao_retorno, retorno_equipamentos)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`,
       [os.id, os.condominio_id, os.tipo, os.origem, os.alerta_id ?? null, os.status, os.prioridade, os.tecnico_id ?? null,
        os.entrada_em ?? null, os.saida_em ?? null, os.observacao ?? null,
        os.assinatura_zelador_url ?? null, os.assinatura_tecnico_url ?? null, os.pdf_url ?? null, os.criado_em,
        os.data_programada ?? null, os.solicitante_nome ?? null, os.solicitante_telefone ?? null, os.descricao_problema ?? null,
-       os.os_origem_id ?? null, os.equipamento_id ?? null, os.canal_abertura ?? null]
+       os.os_origem_id ?? null, os.equipamento_id ?? null, os.canal_abertura ?? null,
+       os.tipo_vinculo ?? null, os.aguardando ?? null, os.aguardando_desde ?? null, os.previsao_retorno ?? null,
+       os.retorno_equipamentos ?? null]
     );
   },
   async updateOS(id, updates) {
@@ -781,6 +798,8 @@ export const pgBackend: DbBackend = {
       'a_caminho_em', 'a_caminho_por',
       'chegada_lat', 'chegada_lng', 'chegada_precisao_m',
       'finalizacao_lat', 'finalizacao_lng', 'finalizacao_precisao_m',
+      'aguardando', 'aguardando_desde', 'previsao_retorno', 'retorno_equipamentos',
+      'ajuda_pedida_em', 'ajuda_motivo', 'ajuda_obs', 'ajuda_atendida_em', 'ajuda_atendida_por', 'tecnicos_apoio',
     ];
     const { sets, vals } = buildSet(allowed, updates);
     if (sets.length === 0) return this.getOSById(id);

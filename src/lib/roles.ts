@@ -299,6 +299,32 @@ export function tecnicoOperaOS(tecnicoId: string, os: Pick<OS, 'tecnico_id'>): b
   return !!tecnicoId && os.tecnico_id === tecnicoId;
 }
 
+// Técnico de apoio (Lote 2): o gestor, a secretária ou o plantonista chama um
+// colega para ajudar na OS (equipamento pesado, dúvida técnica). O apoio VÊ a
+// OS na rota dele (selo "Apoio") e pode anexar foto e deixar nota; quem
+// registra chegada, checklist, assinaturas e finaliza continua sendo só o
+// responsável (tecnicoOperaOS). OS encerrada não tem mais apoio.
+export function tecnicoApoiaOS(tecnicoId: string, os: Pick<OS, 'tecnicos_apoio' | 'status'>): boolean {
+  return !!tecnicoId && !osEncerrada(os) && (os.tecnicos_apoio ?? []).includes(tecnicoId);
+}
+
+// Anexar foto na OS: o responsável (como sempre) e os técnicos de apoio.
+export function tecnicoAnexaFotoOS(tecnicoId: string, os: Pick<OS, 'tecnico_id' | 'tecnicos_apoio' | 'status'>): boolean {
+  return tecnicoOperaOS(tecnicoId, os) || tecnicoApoiaOS(tecnicoId, os);
+}
+
+// Pedir ajuda: só o técnico responsável, com a OS em andamento (já no local).
+export function tecnicoPodePedirAjuda(tecnicoId: string, os: Pick<OS, 'tecnico_id' | 'status'>): boolean {
+  return tecnicoOperaOS(tecnicoId, os) && os.status === 'em_andamento';
+}
+
+// Chamar ou tirar o técnico de apoio e marcar o pedido de ajuda como
+// resolvido: gestor, secretária e o técnico que está de plantão agora (o
+// servidor confere o plantão; aqui só a regra).
+export function podeChamarApoio(role: UserRole | undefined, estaDePlantao: boolean): boolean {
+  return isEscritorio(role) || (role === 'tecnico' && estaDePlantao);
+}
+
 // Regra de "Assumir esta OS" (25/11). Função pura; o servidor aplica e a tela
 // só espelha.
 //  - 'direto'      : OS ativa sem técnico.

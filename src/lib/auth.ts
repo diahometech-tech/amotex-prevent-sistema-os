@@ -5,7 +5,7 @@ import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import type { NextRequest } from 'next/server';
 import type { Condominio, OS, UserRole } from './db';
-import { isAdmin, isEscritorio, isScopedToOwnCondominio as isSindico, tecnicoOperaOS, podeOperarCampo } from './roles';
+import { isAdmin, isEscritorio, isScopedToOwnCondominio as isSindico, tecnicoOperaOS, tecnicoAnexaFotoOS, podeOperarCampo } from './roles';
 
 export const SESSION_COOKIE = 'amotex_session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h (igual ao maxAge do cookie)
@@ -135,6 +135,15 @@ export function podeOperarOS(session: SessionUser, os: Pick<OS, 'tecnico_id'>): 
   return true;
 }
 
+// Anexar foto na OS (Lote 2): quem opera a OS e também o técnico de apoio.
+// Só foto: checklist, chegada, assinaturas e finalizar continuam em
+// podeOperarOS (o responsável).
+export function podeAnexarFotoOS(session: SessionUser, os: Pick<OS, 'tecnico_id' | 'tecnicos_apoio' | 'status'>): boolean {
+  if (!podeOperarCampo(session.role)) return false;
+  if (session.role === 'tecnico') return tecnicoAnexaFotoOS(session.id, os);
+  return true;
+}
+
 // Leitura de OS: hoje igual a podeVerOS (o técnico vê tudo, inclusive as
 // encerradas, só em leitura). Mantida separada para as rotas GET.
 export async function podeLerOS(
@@ -182,10 +191,16 @@ const CAMPOS_LOCALIZACAO: (keyof OS)[] = [
   'chegada_lat', 'chegada_lng', 'chegada_precisao_m',
   'finalizacao_lat', 'finalizacao_lng', 'finalizacao_precisao_m',
 ];
+// Pedido de ajuda e técnicos de apoio são conversa interna da Amotex: o
+// síndico não recebe.
+const CAMPOS_INTERNOS_DA_EQUIPE: (keyof OS)[] = [
+  'ajuda_pedida_em', 'ajuda_motivo', 'ajuda_obs', 'ajuda_atendida_em', 'ajuda_atendida_por', 'tecnicos_apoio',
+];
 export function osParaPapel<T extends Partial<OS>>(role: UserRole, os: T): T {
   if (isEscritorio(role)) return os;
   const copia: Partial<OS> = { ...os };
   for (const k of CAMPOS_LOCALIZACAO) delete copia[k];
+  if (isSindico(role)) for (const k of CAMPOS_INTERNOS_DA_EQUIPE) delete copia[k];
   return copia as T;
 }
 

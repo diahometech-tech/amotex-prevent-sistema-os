@@ -5,6 +5,7 @@
 // chegada, não de conclusão. Função pura, sem I/O.
 import type { OS } from './db';
 import { FUSO_OPERACAO, formatarDataCurta, hojeISO } from './os-agenda';
+import { ehCorretivaPlanejada } from './os-retorno';
 
 export const PRAZO_CHEGADA_CORRETIVA_HORAS = 3;
 const PRAZO_MS = PRAZO_CHEGADA_CORRETIVA_HORAS * 3_600_000;
@@ -40,12 +41,16 @@ export function textoChegada(entradaEm: string, agora: Date = new Date()): strin
   return dia === hojeISO(agora) ? `Chegou às ${fmtHora(t)}` : `Chegou em ${formatarDataCurta(dia)} às ${fmtHora(t)}`;
 }
 
-/** SLA de chegada da corretiva; `null` pra preventiva ou OS cancelada. */
+/**
+ * SLA de chegada da corretiva; `null` pra preventiva, OS cancelada ou OS de
+ * retorno (retirada/reinstalação: é planejada, fora do prazo de 3h).
+ */
 export function slaChegada(
-  os: Pick<OS, 'tipo' | 'status' | 'criado_em'> & Partial<Pick<OS, 'entrada_em'>>,
+  os: Pick<OS, 'tipo' | 'status' | 'criado_em'> & Partial<Pick<OS, 'entrada_em' | 'tipo_vinculo'>>,
   agora: number = Date.now()
 ): SlaChegada | null {
   if (os.tipo !== 'corretiva' || os.status === 'cancelada') return null;
+  if (ehCorretivaPlanejada({ tipo: os.tipo, tipo_vinculo: os.tipo_vinculo })) return null;
   const aberta = new Date(os.criado_em).getTime();
   const prazo = aberta + PRAZO_MS;
 

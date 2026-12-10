@@ -17,6 +17,8 @@ import { useTick } from '@/lib/useTick';
 import type { OS } from '@/lib/db';
 import { permissaoCancelarChamado } from '@/lib/os-cancelamento';
 import { ROTULO_SITUACAO, quandoCurto, situacaoDaOS } from '@/lib/os-linha-do-tempo';
+import { ROTULO_AGUARDANDO_CONDOMINIO, estaAguardando, ehRetorno } from '@/lib/os-retorno';
+import { formatarDataCurta } from '@/lib/os-agenda';
 
 const TOM_SITUACAO = {
   aguardando: 'warning',
@@ -138,17 +140,33 @@ function CartaoEmAndamento({
   const sit = situacaoDaOS(os);
   const regra = permissaoCancelarChamado(os);
   const delaCondominio = os.canal_abertura === 'condominio';
+  // Retorno (equipamento retirado, aguardando peça ou conserto): o condomínio vê
+  // o que está esperando, não "aguardando técnico" nem prazo de chegada.
+  const aguardando = estaAguardando(os) && os.aguardando ? os.aguardando : null;
   return (
     <Card className="p-4 flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={os.tipo === 'corretiva' ? 'red' : 'info'}>{os.tipo === 'corretiva' ? 'Corretiva' : 'Preventiva'}</Badge>
-        <Badge tone={TOM_SITUACAO[sit]}>{ROTULO_SITUACAO[sit]}</Badge>
+        <Badge tone={ehRetorno(os) ? 'info' : os.tipo === 'corretiva' ? 'red' : 'info'}>
+          {ehRetorno(os) ? 'Retorno' : os.tipo === 'corretiva' ? 'Corretiva' : 'Preventiva'}
+        </Badge>
+        {aguardando ? (
+          <Badge tone="warning">{ROTULO_AGUARDANDO_CONDOMINIO[aguardando]}</Badge>
+        ) : (
+          <Badge tone={TOM_SITUACAO[sit]}>{ROTULO_SITUACAO[sit]}</Badge>
+        )}
         {delaCondominio && <span className="text-[11px] text-amx-muted">Chamado do condomínio</span>}
       </div>
       {os.descricao_problema && <p className="text-[13px] text-white">{os.descricao_problema}</p>}
       {/* Técnico a caminho: mapa e estimativa (some sozinho na chegada). */}
       {sit === 'a_caminho' && <AcompanharTecnico osId={os.id} />}
-      <LinhaDoTempoOS os={os} />
+      {aguardando ? (
+        <p className="text-xs text-amx-muted">
+          {os.previsao_retorno ? `Previsão de volta: ${formatarDataCurta(os.previsao_retorno)}. ` : ''}
+          A Amotex avisa quando a visita de reinstalação for marcada.
+        </p>
+      ) : (
+        <LinhaDoTempoOS os={os} />
+      )}
       {podeCancelar && os.tipo === 'corretiva' && (
         <div className="border-t border-amx-line pt-3 flex flex-col gap-2">
           {regra.pode ? (

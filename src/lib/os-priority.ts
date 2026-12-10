@@ -16,6 +16,7 @@
 // independente do campo manual.
 import type { OS } from './db';
 import { inicioDoDiaProgramado } from './os-agenda';
+import { ehCorretivaPlanejada } from './os-retorno';
 
 export type OsPrioridade = 'urgente' | 'alta' | 'normal' | 'baixa';
 
@@ -59,7 +60,7 @@ function fmtDuration(hours: number): string {
 }
 
 export function computeOsPrioridade(
-  os: Pick<OS, 'tipo' | 'origem' | 'status' | 'criado_em' | 'prioridade'> & Partial<Pick<OS, 'data_programada'>>
+  os: Pick<OS, 'tipo' | 'origem' | 'status' | 'criado_em' | 'prioridade'> & Partial<Pick<OS, 'data_programada' | 'tipo_vinculo'>>
 ): OsPrioridadeInfo {
   const now = Date.now();
   const criado = os.criado_em ? new Date(os.criado_em).getTime() : now;
@@ -75,8 +76,15 @@ export function computeOsPrioridade(
   // Agravantes: cada regra só escala pra cima a partir da prioridade manual,
   // nunca rebaixa. Uma preventiva aberta pelo Hermes não é urgente só por
   // ser automática.
-  if (os.tipo === 'corretiva') {
+  if (os.tipo === 'corretiva' && !ehCorretivaPlanejada({ tipo: os.tipo, tipo_vinculo: os.tipo_vinculo })) {
     nivel = 'urgente';
+  } else if (ehCorretivaPlanejada({ tipo: os.tipo, tipo_vinculo: os.tipo_vinculo })) {
+    // Retorno (retirada/reinstalação): planejado, mantém a prioridade da OS
+    // original. Só sobe se já tem dia marcado e passou de 48 h dele; esperar a
+    // peça sem data não escala sozinho.
+    if (os.data_programada && (now - inicioDoDiaProgramado(os.data_programada)) / 3_600_000 >= ALTA_PREVENTIVA_HORAS) {
+      nivel = maiorNivel(nivel, 'alta');
+    }
   } else {
     // Preventiva agendada conta o atraso a partir do DIA DA VISITA, não da
     // criação: a rota da semana que vem é criada com dias de antecedência e

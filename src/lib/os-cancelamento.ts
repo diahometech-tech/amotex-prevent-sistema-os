@@ -10,17 +10,21 @@ import type { OS } from './db';
 
 export const JANELA_CANCELAR_APOS_A_CAMINHO_MS = 5 * 60_000;
 
-export type MotivoSemCancelamento = 'nao_corretiva' | 'encerrada' | 'ja_chegou' | 'prazo_expirado';
+export type MotivoSemCancelamento = 'nao_corretiva' | 'encerrada' | 'ja_chegou' | 'prazo_expirado' | 'retorno';
 
 export type PermissaoCancelamento =
   | { pode: true; /** ms que ainda restam (só depois do "a caminho"); ausente = sem limite. */ restanteMs?: number }
   | { pode: false; motivo: MotivoSemCancelamento; mensagem: string };
 
-type CampoOS = Pick<OS, 'tipo' | 'status'> & Partial<Pick<OS, 'entrada_em' | 'a_caminho_em'>>;
+type CampoOS = Pick<OS, 'tipo' | 'status'> & Partial<Pick<OS, 'entrada_em' | 'a_caminho_em' | 'tipo_vinculo'>>;
 
 export const MSG_LIGUE_AMOTEX = 'O técnico já está a caminho; para cancelar, ligue para a Amotex.';
 
 export function permissaoCancelarChamado(os: CampoOS, agora: number = Date.now()): PermissaoCancelamento {
+  // Retorno (retirada/reinstalação) é combinado com a Amotex, não é chamado do condomínio.
+  if (os.tipo_vinculo === 'retorno') {
+    return { pode: false, motivo: 'retorno', mensagem: 'Esta visita de retorno foi combinada com a Amotex. Para mudar, ligue para a Amotex.' };
+  }
   if (os.tipo !== 'corretiva') {
     return { pode: false, motivo: 'nao_corretiva', mensagem: 'Só é possível cancelar um chamado de corretiva. Para outra visita, ligue para a Amotex.' };
   }
