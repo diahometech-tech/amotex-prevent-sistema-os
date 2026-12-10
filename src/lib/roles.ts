@@ -159,6 +159,15 @@ export function podeMarcarACaminho(role?: UserRole): boolean {
   return isEscritorio(role) || role === 'tecnico';
 }
 
+// Pausa de almoço (10/12): o técnico pausa e volta; gestor e secretária veem o
+// estado de cada técnico (Rotas) e o excesso, sem poder pausar por ele.
+export function podePausar(role?: UserRole): boolean {
+  return role === 'tecnico';
+}
+export function podeVerPausas(role?: UserRole): boolean {
+  return isEscritorio(role);
+}
+
 // Localização de chegada/finalização: só o escritório vê as coordenadas.
 export function podeVerLocalizacao(role?: UserRole): boolean {
   return isEscritorio(role);
@@ -253,6 +262,12 @@ export function podeEditarContatoEmCampo(role?: UserRole): boolean {
 }
 export function podeEditarEquipamento(role?: UserRole): boolean {
   return isAdminOrTecnico(role);
+}
+// Cadastro rápido (10/12): o técnico que chega num condomínio fora do sistema
+// cadastra o mínimo; entra "pendente de revisão" e o escritório completa. A
+// secretária não vai a campo (e já vê/edita endereço nos cadastros existentes).
+export function podeCadastrarCondominioRapido(role?: UserRole): boolean {
+  return role === 'tecnico';
 }
 // Contrato (valor, vencimento, reajuste, CNPJ): gestor edita, secretária só lê.
 export function podeVerContrato(role?: UserRole): boolean {

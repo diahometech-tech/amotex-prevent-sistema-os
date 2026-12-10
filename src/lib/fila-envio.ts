@@ -34,6 +34,10 @@
 //   o servidor não duplica se o reenvio chegar depois de a resposta se perder.
 //   Enquanto não sobem, a tela mostra um id provisório (src/lib/fila-regras.ts);
 //   quando sobem, o id real entra no lugar em foto e marcação que esperavam.
+// - Pausa de almoço (iniciar/encerrar) sem sinal: guarda a hora do toque; o
+//   servidor só aceita se for plausível (não no futuro, até 48 h) e os dois
+//   pedidos são repetíveis. Sem OS (os_id vazio); a tela mostra a pausa por
+//   cima do que o servidor tem (aplicarPendentesNasPausas em src/lib/pausa.ts).
 // - Finalizar leva a hora do toque (`finalizado_em`) e SEMPRE vai depois de todo
 //   o resto da mesma OS. O servidor aceita repetir (OS já finalizada = 200) e,
 //   se recusar (ex.: checklist obrigatório pendente), a finalização fica
@@ -43,6 +47,7 @@
 // a fila funciona só em memória: ainda reenvia enquanto a aba estiver aberta.
 import type { ChecklistItem, Equipamento, Foto, OS } from './db';
 import type { Localizacao } from './localizacao';
+import type { EstadoPausaApi } from './pausa';
 import { corpoComLocalizacao } from './localizacao-cliente';
 import {
   dependentesDeIdsLocais,
@@ -148,6 +153,19 @@ export type ItemFila =
     }
   | {
       id: string;
+      tipo: 'pausa';
+      // Sempre vazio: a pausa não é de uma OS.
+      os_id: string;
+      acao: 'iniciar' | 'encerrar';
+      // Hora do aparelho no toque.
+      em: string;
+      criado_em: string;
+      tentativas: number;
+      erro?: string;
+      recusado?: boolean;
+    }
+  | {
+      id: string;
       tipo: 'finalizar';
       os_id: string;
       // Hora do aparelho no toque em "Finalizar OS".
@@ -171,6 +189,7 @@ export type EventoFila =
   | { tipo: 'checklist_novo_enviado'; item: ItemFila; checklistItem: ChecklistItem }
   | { tipo: 'equipamento_enviado'; item: ItemFila; equipamento: Equipamento; checklistItem?: ChecklistItem }
   | { tipo: 'finalizar_enviado'; item: ItemFila; os: OS }
+  | { tipo: 'pausa_enviada'; item: ItemFila; estado: EstadoPausaApi }
   | { tipo: 'sessao_expirada' };
 
 const DB_NOME = 'amotex-fila-envio';
@@ -294,6 +313,7 @@ type NovoItem =
   | { tipo: 'checklist_item'; os_id: string; item_id: string; concluido: boolean; feito_em: string }
   | { tipo: 'checklist_novo'; os_id: string; descricao: string; obrigatorio: boolean }
   | { tipo: 'equipamento'; os_id: string; condominio_id: string; corpo: Record<string, unknown> }
+  | { tipo: 'pausa'; acao: 'iniciar' | 'encerrar'; em: string }
   | { tipo: 'finalizar'; os_id: string; finalizado_em: string; localizacao?: Localizacao };
 
 /** Guarda no aparelho e já tenta mandar. Devolve o item gravado. */
@@ -305,6 +325,8 @@ export async function enfileirar(novo: NovoItem): Promise<ItemFila> {
       case 'checklist_novo':
       case 'equipamento':
         return { ...novo, ...base, id: novoId() };
+      case 'pausa':
+        return { ...novo, ...base, os_id: '', id: novoId() };
       case 'chegada':
         return { ...novo, ...base, id: `chegada-${novo.os_id}` };
       case 'a_caminho':
@@ -377,6 +399,8 @@ function pedidoDoItem(item: ItemFila): { url: string; metodo: 'POST' | 'PATCH'; 
         metodo: 'POST',
         corpo: { ...item.corpo, ...(item.os_id ? { os_id: item.os_id } : {}), client_id: item.id },
       };
+    case 'pausa':
+      return { url: '/api/pausas', metodo: 'POST', corpo: { acao: item.acao, em: item.em } };
     case 'finalizar':
       return {
         url: `/api/os/${item.os_id}`,
@@ -448,6 +472,7 @@ async function aoEnviar(item: ItemFila, json: Record<string, any>): Promise<void
   if (item.tipo === 'equipamento' && json.equipamento) {
     emitir({ tipo: 'equipamento_enviado', item, equipamento: json.equipamento, ...(json.checklistItem ? { checklistItem: json.checklistItem } : {}) });
   }
+  if (item.tipo === 'pausa' && json.pausas) emitir({ tipo: 'pausa_enviada', item, estado: json as EstadoPausaApi });
   if (item.tipo === 'finalizar' && json.os) emitir({ tipo: 'finalizar_enviado', item, os: json.os });
 }
 

@@ -61,11 +61,16 @@ export interface Condominio {
   // 'manual' = digitada/colada ou "usar minha localização" por um gestor.
   lat?: number;
   lng?: number;
-  localizacao_origem?: 'chegada' | 'manual';
+  // 'tecnico' = pegada pelo celular do técnico ao cadastrar o condomínio no local (10/12).
+  localizacao_origem?: 'chegada' | 'manual' | 'tecnico';
   localizacao_em?: string;
   // Como chegar (texto livre, até 500): "entrada pela rua de trás, portão cinza".
   // O técnico também edita (só este campo).
   como_chegar?: string;
+  // Cadastro rápido pelo técnico (10/12): entra pendente até o gestor/secretária
+  // revisar. `cadastrado_por` é o nome de quem cadastrou.
+  pendente_revisao?: boolean;
+  cadastrado_por?: string;
 }
 
 export type IndiceReajuste = 'igpm' | 'ipca' | 'inpc' | 'fixo';
@@ -78,6 +83,7 @@ export const CONDOMINIO_CAMPOS_CADASTRO = [
   'valor_mensal_centavos', 'dia_vencimento', 'contrato_inicio', 'reajuste_indice', 'reajuste_percentual_fixo',
   'preventivas_por_mes', 'ativo', 'desativado_em', 'observacoes',
   'lat', 'lng', 'localizacao_origem', 'localizacao_em', 'como_chegar',
+  'pendente_revisao', 'cadastrado_por',
 ] as const;
 
 // Cobrança mensal de um condomínio (uma por competência).
@@ -148,6 +154,19 @@ export interface PlantaoEscala {
 export interface Configuracao {
   chave: string;
   valor: string;
+}
+
+// Pausa do técnico (10/12): almoço/descanso com saldo diário. Uma pausa aberta
+// (fim vazio) por técnico. Regras em src/lib/pausa.ts.
+export interface PausaTecnico {
+  id: string;
+  tecnico_id: string;
+  inicio: string;
+  fim?: string | null;
+  tipo: 'almoco';
+  // Quando o técnico recebeu "Sua pausa acabou" (evita avisar duas vezes).
+  aviso_fim_em?: string | null;
+  criado_em: string;
 }
 
 // Aparelho que recebe aviso do app (Web Push). Um usuário pode ter vários
@@ -538,6 +557,14 @@ export interface DbBackend {
   getConfiguracao(chave: string): Promise<string | null>;
   setConfiguracao(chave: string, valor: string): Promise<void>;
 
+  // Pausa do técnico
+  insertPausa(p: PausaTecnico): Promise<void>;
+  getPausaAbertaDoTecnico(tecnicoId: string): Promise<PausaTecnico | null>;
+  getPausasAbertas(): Promise<PausaTecnico[]>;
+  /** Pausas que começaram a partir de `desdeIso` (e as abertas, de qualquer data); do técnico, ou de todos. */
+  getPausasDesde(desdeIso: string, tecnicoId?: string): Promise<PausaTecnico[]>;
+  updatePausa(id: string, updates: Partial<Pick<PausaTecnico, 'fim' | 'aviso_fim_em'>>): Promise<PausaTecnico | null>;
+
   // Avisos do app (Web Push)
   upsertPushInscricao(i: PushInscricao): Promise<void>;
   getPushInscricaoByEndpoint(endpoint: string): Promise<PushInscricao | null>;
@@ -628,6 +655,7 @@ function emptyDB() {
     configuracoes: [] as Configuracao[],
     plantao_escala: [] as PlantaoEscala[],
     push_inscricoes: [] as PushInscricao[],
+    pausas_tecnico: [] as PausaTecnico[],
     novidades_lidas: [] as NovidadeLida[],
     os_posicoes: [] as OsPosicao[],
     erros_sistema: [] as ErroSistema[],
@@ -846,6 +874,7 @@ const jsonBackend: DbBackend = {
     db.users = db.users.filter((u) => u.id !== id);
     db.plantao_escala = db.plantao_escala.filter((p) => p.usuario_id !== id);
     db.push_inscricoes = db.push_inscricoes.filter((p) => p.usuario_id !== id);
+    db.pausas_tecnico = db.pausas_tecnico.filter((p) => p.tecnico_id !== id);
     const removed = db.users.length < before;
     if (removed) writeLocalDB(db);
     return removed;
@@ -1054,6 +1083,32 @@ const jsonBackend: DbBackend = {
   },
 
   // ----- Avisos do app (Web Push) -----
+  async insertPausa(p) {
+    const db = readLocalDB();
+    db.pausas_tecnico.push(p);
+    writeLocalDB(db);
+  },
+  async getPausaAbertaDoTecnico(tecnicoId) {
+    return readLocalDB().pausas_tecnico.find((p) => p.tecnico_id === tecnicoId && !p.fim) ?? null;
+  },
+  async getPausasAbertas() {
+    return readLocalDB().pausas_tecnico.filter((p) => !p.fim);
+  },
+  async getPausasDesde(desdeIso, tecnicoId) {
+    const corte = Date.parse(desdeIso);
+    return readLocalDB().pausas_tecnico.filter(
+      (p) => (!tecnicoId || p.tecnico_id === tecnicoId) && (!p.fim || Date.parse(p.inicio) >= corte)
+    );
+  },
+  async updatePausa(id, updates) {
+    const db = readLocalDB();
+    const i = db.pausas_tecnico.findIndex((p) => p.id === id);
+    if (i === -1) return null;
+    db.pausas_tecnico[i] = { ...db.pausas_tecnico[i], ...stripUndefined(updates) };
+    writeLocalDB(db);
+    return db.pausas_tecnico[i];
+  },
+
   async upsertPushInscricao(i) {
     const db = readLocalDB();
     const antiga = db.push_inscricoes.find((p) => p.endpoint === i.endpoint);
@@ -1607,6 +1662,21 @@ export class Database {
     await backend().upsertPushInscricao(i);
     return i;
   }
+  // ----- Pausa do técnico -----
+  static getPausaAbertaDoTecnico(tecnicoId: string) { return backend().getPausaAbertaDoTecnico(tecnicoId); }
+  static getPausasAbertas() { return backend().getPausasAbertas(); }
+  static getPausasDesde(desdeIso: string, tecnicoId?: string) { return backend().getPausasDesde(desdeIso, tecnicoId); }
+  static async criarPausa(data: { tecnico_id: string; inicio: string; aviso_fim_em?: string }): Promise<PausaTecnico> {
+    const pausa: PausaTecnico = {
+      id: randomUUID(), tecnico_id: data.tecnico_id, inicio: data.inicio, fim: null, tipo: 'almoco',
+      aviso_fim_em: data.aviso_fim_em ?? null, criado_em: new Date().toISOString(),
+    };
+    await backend().insertPausa(pausa);
+    return pausa;
+  }
+  static encerrarPausa(id: string, fimIso: string) { return backend().updatePausa(id, { fim: fimIso }); }
+  static marcarAvisoPausa(id: string, emIso: string) { return backend().updatePausa(id, { aviso_fim_em: emIso }); }
+
   static getPushInscricaoByEndpoint(endpoint: string) { return backend().getPushInscricaoByEndpoint(endpoint); }
   static getPushInscricoesByUsuarios(usuarioIds: string[]) { return backend().getPushInscricoesByUsuarios(usuarioIds); }
   static getUsuarioIdsComPush() { return backend().getUsuarioIdsComPush(); }

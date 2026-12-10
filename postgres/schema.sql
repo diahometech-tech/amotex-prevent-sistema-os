@@ -243,6 +243,20 @@ CREATE TABLE IF NOT EXISTS os_posicao (
 CREATE INDEX IF NOT EXISTS idx_os_posicao_os ON os_posicao(os_id, registrado_em DESC);
 CREATE INDEX IF NOT EXISTS idx_os_posicao_registrado ON os_posicao(registrado_em);
 
+-- Pausa do técnico (10/12): almoço com saldo diário (src/lib/pausa.ts).
+-- Uma pausa aberta (fim nulo) por técnico.
+CREATE TABLE IF NOT EXISTS pausa_tecnico (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tecnico_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
+  inicio TIMESTAMPTZ NOT NULL,
+  fim TIMESTAMPTZ,
+  tipo TEXT NOT NULL DEFAULT 'almoco',
+  aviso_fim_em TIMESTAMPTZ,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pausa_tecnico_inicio ON pausa_tecnico(tecnico_id, inicio DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_pausa_tecnico_aberta ON pausa_tecnico(tecnico_id) WHERE fim IS NULL;
+
 -- Localização do condomínio no mapa (destino da estimativa de chegada).
 -- origem: 'chegada' (gravada pela primeira chegada com boa precisão) | 'manual'.
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
@@ -252,6 +266,10 @@ ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_em TIMESTAMPTZ;
 
 -- Como chegar (texto livre, até 500): editado também pelo técnico.
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS como_chegar TEXT;
+
+-- Cadastro rápido pelo técnico (10/12): pendente até o escritório revisar.
+ALTER TABLE condominio ADD COLUMN IF NOT EXISTS pendente_revisao BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE condominio ADD COLUMN IF NOT EXISTS cadastrado_por TEXT;
 
 -- Monitor de erros (30/11): erros do servidor e das telas, um registro por
 -- assinatura (origem + rota sem ids + mensagem sem números). Repetir o erro só
