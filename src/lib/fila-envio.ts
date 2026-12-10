@@ -42,6 +42,7 @@
 // Se o IndexedDB não estiver disponível (aba anônima de alguns navegadores),
 // a fila funciona só em memória: ainda reenvia enquanto a aba estiver aberta.
 import type { ChecklistItem, Equipamento, Foto, OS } from './db';
+import type { PrecisaVoltar } from './os-retorno';
 import type { Localizacao } from './localizacao';
 import { corpoComLocalizacao } from './localizacao-cliente';
 import {
@@ -153,6 +154,9 @@ export type ItemFila =
       // Hora do aparelho no toque em "Finalizar OS".
       finalizado_em: string;
       localizacao?: Localizacao;
+      // "Precisa voltar" (retirada/reinstalação): viaja junto, mesmo sem sinal.
+      // O servidor cria a OS de retorno uma vez só, mesmo que o envio se repita.
+      precisa_voltar?: PrecisaVoltar;
       criado_em: string;
       tentativas: number;
       erro?: string;
@@ -294,7 +298,7 @@ type NovoItem =
   | { tipo: 'checklist_item'; os_id: string; item_id: string; concluido: boolean; feito_em: string }
   | { tipo: 'checklist_novo'; os_id: string; descricao: string; obrigatorio: boolean }
   | { tipo: 'equipamento'; os_id: string; condominio_id: string; corpo: Record<string, unknown> }
-  | { tipo: 'finalizar'; os_id: string; finalizado_em: string; localizacao?: Localizacao };
+  | { tipo: 'finalizar'; os_id: string; finalizado_em: string; localizacao?: Localizacao; precisa_voltar?: PrecisaVoltar };
 
 /** Guarda no aparelho e já tenta mandar. Devolve o item gravado. */
 export async function enfileirar(novo: NovoItem): Promise<ItemFila> {
@@ -381,7 +385,12 @@ function pedidoDoItem(item: ItemFila): { url: string; metodo: 'POST' | 'PATCH'; 
       return {
         url: `/api/os/${item.os_id}`,
         metodo: 'PATCH',
-        corpo: { finalizar: true, finalizado_em: item.finalizado_em, ...corpoComLocalizacao('finalizacao', item.localizacao ?? null) },
+        corpo: {
+          finalizar: true,
+          finalizado_em: item.finalizado_em,
+          ...(item.precisa_voltar ? { precisa_voltar: item.precisa_voltar } : {}),
+          ...corpoComLocalizacao('finalizacao', item.localizacao ?? null),
+        },
       };
     case 'chegada':
       return {

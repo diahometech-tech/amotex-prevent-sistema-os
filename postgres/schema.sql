@@ -129,6 +129,17 @@ CREATE TABLE IF NOT EXISTS os (
   assinatura_zelador_documento TEXT, -- RG/CPF livre, opcional
   assinatura_tecnico_url TEXT,
   pdf_url TEXT,
+  tipo_vinculo TEXT, -- 'retorno' = OS de retorno (retirada/reinstalação, aguardando peça); liga à origem por os_origem_id
+  aguardando TEXT, -- peca | conserto | outro; limpo quando o gestor marca "pronto para reinstalar"
+  aguardando_desde TIMESTAMPTZ,
+  previsao_retorno DATE,
+  retorno_equipamentos TEXT[], -- ids dos equipamentos envolvidos no retorno
+  ajuda_pedida_em TIMESTAMPTZ, -- pedido de ajuda do técnico (um por vez)
+  ajuda_motivo TEXT,
+  ajuda_obs TEXT,
+  ajuda_atendida_em TIMESTAMPTZ,
+  ajuda_atendida_por TEXT,
+  tecnicos_apoio TEXT[], -- ids dos técnicos de apoio (veem e anexam foto/nota; quem finaliza é o responsável)
   criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -206,6 +217,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_equipamento_client_id ON equipamento(condo
 ALTER TABLE checklist_item ADD COLUMN IF NOT EXISTS client_id TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_checklist_client_id ON checklist_item(os_id, client_id) WHERE client_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_os_origem ON os(os_origem_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_os_retorno_unico ON os(os_origem_id) WHERE tipo_vinculo = 'retorno' AND status <> 'cancelada';
 CREATE INDEX IF NOT EXISTS idx_escalonamento_alerta ON escalonamento(alerta_id);
 
 -- Região do condomínio (22/11): agrupa o planejamento e a rota do dia. Opcional.

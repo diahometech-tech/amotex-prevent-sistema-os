@@ -22,7 +22,7 @@ vi.mock('../src/lib/db', () => ({
   },
 }));
 
-const { podeVerOS, podeLerOS, podeOperarOS, canAccessCondominio, filtrarOSVisiveis, condominioParaPapel, encodeSession, decodeSession } =
+const { podeAnexarFotoOS, podeVerOS, podeLerOS, podeOperarOS, canAccessCondominio, filtrarOSVisiveis, condominioParaPapel, encodeSession, decodeSession } =
   await import('../src/lib/auth');
 
 const sessao = (role: UserRole, id = 'u1') => ({ id, name: 'Fulano', role });
@@ -247,5 +247,19 @@ describe('sessão assinada', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('foto na OS: o técnico de apoio também anexa', () => {
+  const osApoio = { tecnico_id: 't1', tecnicos_apoio: ['t2'], status: 'em_andamento' as OS['status'] };
+  it('responsável e apoio sim; outro técnico não; escritório sim', () => {
+    expect(podeAnexarFotoOS(sessao('tecnico', 't1'), osApoio)).toBe(true);
+    expect(podeAnexarFotoOS(sessao('tecnico', 't2'), osApoio)).toBe(true);
+    expect(podeAnexarFotoOS(sessao('tecnico', 't3'), osApoio)).toBe(false);
+    expect(podeAnexarFotoOS(sessao('admin'), osApoio)).toBe(true);
+    expect(podeAnexarFotoOS(sessao('sindico'), osApoio)).toBe(false);
+  });
+  it('o apoio continua sem operar a OS (checklist, finalizar)', async () => {
+    expect(await podeOperarOS(sessao('tecnico', 't2'), { ...os({ tecnico_id: 't1' }) })).toBe(false);
   });
 });

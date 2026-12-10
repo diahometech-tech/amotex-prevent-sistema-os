@@ -347,8 +347,34 @@ export interface OS {
   assinatura_zelador_documento?: string;
   assinatura_tecnico_url?: string;
   pdf_url?: string;
+  // Retorno (retirada e reinstalação / aguardando peça): OS corretiva criada
+  // sozinha quando o técnico finaliza a visita com "Precisa voltar". Liga à
+  // visita original por os_origem_id. É planejada: fora do prazo de 3h e dos
+  // avisos urgentes de corretiva (src/lib/os-retorno.ts). `aguardando` é a
+  // flag "ainda não dá para reinstalar" (peça, conserto...) e sai quando o
+  // gestor marca "Pronto para reinstalar". null = limpo (o backend JSON
+  // ignora undefined em atualização, então limpar é com null).
+  tipo_vinculo?: TipoVinculo | null;
+  aguardando?: Aguardando | null;
+  aguardando_desde?: string | null;
+  previsao_retorno?: string | null; // YYYY-MM-DD
+  retorno_equipamentos?: string[] | null;
+  // Pedir ajuda (técnico em campo → escritório/plantonista). Um pedido por
+  // vez: pedir de novo depois de atendido reabre. O que aconteceu fica no
+  // histórico (audit log); estado em src/lib/os-ajuda.ts.
+  ajuda_pedida_em?: string | null;
+  ajuda_motivo?: string | null;
+  ajuda_obs?: string | null;
+  ajuda_atendida_em?: string | null;
+  ajuda_atendida_por?: string | null;
+  // Técnicos de apoio (ids): veem a OS na rota deles e anexam fotos e notas;
+  // quem opera e finaliza continua sendo o técnico responsável.
+  tecnicos_apoio?: string[] | null;
   criado_em: string;
 }
+
+export type TipoVinculo = 'retorno';
+export type Aguardando = 'peca' | 'conserto' | 'outro';
 
 // Posição do técnico no trecho "a caminho" (24/11). Só a última é exibida; o
 // histórico existe para auditoria e é apagado depois de DIAS_RETENCAO_POSICAO
@@ -1526,6 +1552,11 @@ export class Database {
       os_origem_id: data.os_origem_id,
       equipamento_id: data.equipamento_id,
       canal_abertura: data.canal_abertura,
+      ...(data.tipo_vinculo ? { tipo_vinculo: data.tipo_vinculo } : {}),
+      ...(data.aguardando ? { aguardando: data.aguardando } : {}),
+      ...(data.aguardando_desde ? { aguardando_desde: data.aguardando_desde } : {}),
+      ...(data.previsao_retorno ? { previsao_retorno: data.previsao_retorno } : {}),
+      ...(data.retorno_equipamentos?.length ? { retorno_equipamentos: data.retorno_equipamentos } : {}),
       criado_em: new Date().toISOString(),
     };
     await backend().insertOS(os);

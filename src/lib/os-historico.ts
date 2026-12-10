@@ -6,6 +6,8 @@
 // conhecemos vira "Alteração registrada por X", nunca JSON.
 import type { UserRole } from './db';
 import { FUSO_OPERACAO } from './os-agenda';
+import { MOTIVOS_RETORNO } from './os-retorno';
+import { rotuloMotivoAjuda } from './os-ajuda';
 
 export interface EventoHistorico {
   acao: string;
@@ -152,6 +154,27 @@ export function descreverEvento(ev: EventoHistorico, pessoas: PessoaHistorico[] 
     case 'AVISO_CANCELAMENTO': {
       const nomes = Array.isArray(d.destinatarios) ? d.destinatarios.filter((n): n is string => typeof n === 'string') : [];
       return `Aviso de cancelamento enviado${nomes.length > 0 ? ` para ${nomes.join(', ')}` : ''}`;
+    }
+    case 'PRECISA_VOLTAR': {
+      const motivo = MOTIVOS_RETORNO.find((m) => m.valor === d.motivo)?.rotulo;
+      const previsao = diaCurto(d.previsao);
+      return `${quem} finalizou a visita e marcou que precisa voltar${motivo ? ` (${motivo.toLowerCase()})` : ''}${previsao ? `, previsão ${previsao}` : ''}`;
+    }
+    case 'PRONTO_REINSTALAR':
+      return `${quem} marcou como pronto para reinstalar`;
+    case 'AJUDA_PEDIDA': {
+      const obs = texto(d.observacao);
+      return `${quem} pediu ajuda: ${rotuloMotivoAjuda(texto(d.motivo)).toLowerCase()}${obs ? `. ${obs}` : ''}`;
+    }
+    case 'AJUDA_ATENDIDA':
+      return `Pedido de ajuda atendido por ${por}`;
+    case 'APOIO_CHAMADO':
+      return `${quem} chamou ${nomeDoId(d.tecnico_id)} para apoiar na OS`;
+    case 'APOIO_RETIRADO':
+      return `${quem} tirou ${nomeDoId(d.tecnico_id)} do apoio da OS`;
+    case 'NOTA_APOIO': {
+      const nota = texto(d.texto);
+      return `${quem} (apoio) anotou${nota ? `: ${nota}` : ''}`;
     }
     case 'CORRETIVA_ABERTA':
       return `Corretiva aberta a partir desta OS por ${por}`;

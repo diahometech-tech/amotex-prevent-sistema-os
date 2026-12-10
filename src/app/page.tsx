@@ -23,12 +23,25 @@ import { enderecoCompleto, enderecoCurto } from '@/lib/endereco';
 import type { Condominio, OS, OsStatus, OsTipo } from '@/lib/db';
 import { Icon } from '@/components/ui/Icon';
 import { NovidadesCard } from '@/components/layout/NovidadesCard';
+import { ROTULO_AGUARDANDO, ehRetorno, estaAguardando, ordenarAguardando, previsaoVencida, tempoAguardando } from '@/lib/os-retorno';
+import { ajudaAbertaNaOS, ehApoioDoTecnico } from '@/lib/os-ajuda';
 
 // Os 3 níveis do campo manual os.prioridade (distinto de OsPrioridade, a
 // escala visual de 4 níveis calculada em src/lib/os-priority.ts).
 type OsPrioridadeManual = NonNullable<OS['prioridade']>;
 
-type StatusFiltro = 'ativas' | OsStatus | 'todas';
+// 'aguardando' = retornos esperando peça/conserto; 'ajuda' = pedidos de ajuda abertos
+// (os dois são do gestor/secretária, mas o técnico também pode olhar).
+type StatusFiltro = 'ativas' | OsStatus | 'todas' | 'aguardando' | 'ajuda';
+
+function passaSituacao(os: OS, filtro: StatusFiltro): boolean {
+  const encerrada = os.status === 'finalizada' || os.status === 'cancelada';
+  if (filtro === 'todas') return true;
+  if (filtro === 'ativas') return !encerrada;
+  if (filtro === 'aguardando') return estaAguardando(os);
+  if (filtro === 'ajuda') return ajudaAbertaNaOS(os);
+  return os.status === filtro;
+}
 // Só para o técnico (25/11): ele vê todas as OS e filtra as dele ou as livres.
 type ResponsavelFiltro = 'todas' | 'minhas' | 'sem_tecnico';
 
@@ -143,11 +156,10 @@ function OsListContent() {
   const filtradas = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     return oss.filter((os) => {
-      if (statusFiltro === 'ativas' && (os.status === 'finalizada' || os.status === 'cancelada')) return false;
-      if (statusFiltro !== 'ativas' && statusFiltro !== 'todas' && os.status !== statusFiltro) return false;
+      if (!passaSituacao(os, statusFiltro)) return false;
       if (tipoFiltro !== 'todos' && os.tipo !== tipoFiltro) return false;
       if (condominioFiltro !== 'todos' && os.condominio_id !== condominioFiltro) return false;
-      if (ehTecnico && responsavelFiltro === 'minhas' && os.tecnico_id !== user?.id) return false;
+      if (ehTecnico && responsavelFiltro === 'minhas' && os.tecnico_id !== user?.id && !ehApoioDoTecnico(os, user?.id)) return false;
       if (ehTecnico && responsavelFiltro === 'sem_tecnico' && os.tecnico_id) return false;
       if (termo) {
         const alvo = `${condominioNome(os.condominio_id)} ${enderecos.get(os.condominio_id)?.completo || ''} ${tecnicoNome(os.tecnico_id) || ''} ${os.observacao || ''}`.toLowerCase();
@@ -157,7 +169,13 @@ function OsListContent() {
     });
   }, [oss, statusFiltro, tipoFiltro, condominioFiltro, responsavelFiltro, ehTecnico, user?.id, busca, condominioNome, enderecos, tecnicoNome]);
 
-  const ordenadas = useMemo(() => [...filtradas].sort(compararPorPrioridade), [filtradas]);
+  // Aguardando peça/conserto: quem espera há mais tempo primeiro. O resto, por prioridade.
+  const ordenadas = useMemo(
+    () => (statusFiltro === 'aguardando' ? ordenarAguardando(filtradas) : [...filtradas].sort(compararPorPrioridade)),
+    [filtradas, statusFiltro]
+  );
+  const totalAguardando = useMemo(() => oss.filter((o) => estaAguardando(o)).length, [oss]);
+  const totalAjuda = useMemo(() => oss.filter((o) => ajudaAbertaNaOS(o)).length, [oss]);
   const listaRef = useRef<HTMLDivElement>(null);
   const paginacao = usePaginacao(ordenadas, {
     chave: 'os',
@@ -177,12 +195,9 @@ function OsListContent() {
   // "Finalizadas"...): é recalculado da própria lista, então muda sozinho ao
   // criar, assumir, mudar o status ou finalizar uma OS, sem recarregar a página.
   const doFiltroDeSituacao = oss.filter((o) =>
-    (!ehTecnico || responsavelFiltro === 'todas' || (responsavelFiltro === 'minhas' ? o.tecnico_id === user?.id : !o.tecnico_id)) &&
-    (statusFiltro === 'todas'
-      ? true
-      : statusFiltro === 'ativas'
-        ? o.status !== 'finalizada' && o.status !== 'cancelada'
-        : o.status === statusFiltro)
+    (!ehTecnico || responsavelFiltro === 'todas' ||
+      (responsavelFiltro === 'minhas' ? o.tecnico_id === user?.id || ehApoioDoTecnico(o, user?.id) : !o.tecnico_id)) &&
+    passaSituacao(o, statusFiltro)
   );
   const FILTROS_TIPO: { value: OsTipo | 'todos'; label: string; count: number }[] = [
     { value: 'todos', label: 'Todas', count: doFiltroDeSituacao.length },
@@ -280,6 +295,10 @@ function OsListContent() {
             {(
               [
                 ['ativas', 'Em aberto'],
+                // Retornos esperando peça/conserto e pedidos de ajuda só aparecem quando há algum
+                // (ou quando já está nesse filtro, para não sumir o botão na hora).
+                ...(totalAguardando > 0 || statusFiltro === 'aguardando' ? [['aguardando', `Aguardando peça · ${totalAguardando}`] as [StatusFiltro, string]] : []),
+                ...(totalAjuda > 0 || statusFiltro === 'ajuda' ? [['ajuda', `Pediram ajuda · ${totalAjuda}`] as [StatusFiltro, string]] : []),
                 ['finalizada', 'Finalizadas'],
                 ['cancelada', 'Canceladas'],
                 ['todas', 'Todas'],
@@ -345,6 +364,7 @@ function OsListContent() {
                 condominioNome={condominioNome(os.condominio_id)}
                 endereco={enderecos.get(os.condominio_id)?.curto}
                 tecnicoNome={tecnicoNome(os.tecnico_id)}
+                souApoio={ehTecnico && os.tecnico_id !== user?.id && ehApoioDoTecnico(os, user?.id)}
                 onClick={() => setSelectedOsId(os.id)}
               />
             ))}
@@ -416,12 +436,14 @@ function OsRow({
   condominioNome,
   endereco,
   tecnicoNome,
+  souApoio,
   onClick,
 }: {
   os: OS;
   condominioNome: string;
   endereco?: string;
   tecnicoNome?: string;
+  souApoio?: boolean;
   onClick: () => void;
 }) {
   const prioridade = computeOsPrioridade(os);
@@ -447,7 +469,16 @@ function OsRow({
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-sm font-semibold text-white truncate">{condominioNome}</p>
           {os.origem === 'hermes_automatica' && <Badge tone="navy"><span className="inline-flex items-center gap-1"><Icon name="sensor" size={12} />Automática</span></Badge>}
+          {ehRetorno(os) && <Badge tone="info">Retorno</Badge>}
+          {souApoio && <Badge tone="info">Apoio</Badge>}
+          {ajudaAbertaNaOS(os) && <Badge tone="warning">Pediu ajuda</Badge>}
         </div>
+        {estaAguardando(os) && os.aguardando && (
+          <p className={`text-[11px] mt-0.5 font-semibold ${previsaoVencida(os.previsao_retorno, hojeISO()) ? 'text-amx-red-hover' : 'text-amx-amber'}`}>
+            {ROTULO_AGUARDANDO[os.aguardando]} {tempoAguardando(os.aguardando_desde ?? os.criado_em)}
+            {os.previsao_retorno ? ` · previsão ${formatarDataCurta(os.previsao_retorno)}${previsaoVencida(os.previsao_retorno, hojeISO()) ? ' (vencida)' : ''}` : ''}
+          </p>
+        )}
         {endereco && <p className="text-xs text-amx-muted truncate mt-0.5">{endereco}</p>}
         {(os.descricao_problema || os.observacao) && (
           <p className="text-xs text-amx-muted truncate mt-0.5">{os.descricao_problema || os.observacao}</p>

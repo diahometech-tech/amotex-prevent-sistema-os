@@ -71,6 +71,26 @@
           ]
         },
         {
+          "titulo": "Aguardando peça e reinstalação",
+          "passos": [
+            "Quando o técnico marca Precisa voltar ao finalizar, o sistema cria a OS de retorno: corretiva, mesmo condomínio, equipamento, prioridade e técnico, sem dia marcado. Você e a secretária recebem um aviso.",
+            "Na lista de Ordens de Serviço, o filtro Aguardando peça mostra essas OS, com o tempo de espera e a previsão. Quem espera há mais tempo aparece primeiro; a previsão vencida fica em vermelho.",
+            "Na OS original aparece Retorno: OS #xxxx (aguardando peça). Na OS de retorno aparece Retorno da OS #yyyy, com o link e as fotos da visita anterior.",
+            "Chegou a peça ou voltou do conserto? Abra a OS de retorno e toque em Pronto para reinstalar — agendar. Escolha o dia e o técnico (pode deixar em branco e marcar depois pelos campos de sempre).",
+            "A OS de retorno não entra no prazo de 3 horas nem no alerta de urgência. O condomínio vê Aguardando peça para reinstalação no painel dele. O síndico não cancela a visita de retorno.",
+            "OS aguardando peça não aparece na rota do dia nem em Sem data de visita até você marcar que está pronta."
+          ]
+        },
+        {
+          "titulo": "Pedidos de ajuda e técnico de apoio",
+          "passos": [
+            "Quando um técnico pede ajuda, você, a secretária e quem está de plantão recebem um aviso comum no celular (sem tela vermelha), com o condomínio, o técnico e o motivo.",
+            "Na lista de OS, o filtro Pediram ajuda mostra as OS com pedido aberto. Dentro da OS, no bloco Ajuda e apoio, escolha o técnico em Chamar técnico de apoio e toque em Chamar apoio. O pedido passa para Atendido e o técnico chamado recebe um aviso.",
+            "Se resolveu por telefone, toque em Marcar como resolvido. Tirar remove o apoio da OS.",
+            "O técnico de apoio vê a OS na lista e na rota com o selo Apoio, tira fotos e deixa notas. Quem finaliza continua sendo o responsável. Tudo fica no Histórico da OS."
+          ]
+        },
+        {
           "titulo": "Rotas e planejamento de preventivas",
           "passos": [
             "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: a rota começa pelo condomínio mais perto do ponto de saída (por padrão a base da Amotex, Av. Washington Luís, 4832; você pode trocar, veja abaixo) e depois sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
@@ -232,6 +252,10 @@
         {
           "pergunta": "A sugestão por região mandou um condomínio para o técnico errado.",
           "resposta": "Na própria janela Sugerir por região, troque o técnico na linha do condomínio antes de confirmar. Se o erro vier da região, confira o cadastro do condomínio (campo Região) e as Regiões de cada técnico, e toque em Ver sugestão de novo. Depois de confirmado, mude o técnico dentro da OS: a faixa amarela avisa se o dia dele ficou espalhado."
+        },
+        {
+          "pergunta": "Chegou a peça. Como libero a visita?",
+          "resposta": "Abra a OS de retorno (filtro Aguardando peça) e toque em Pronto para reinstalar — agendar. Escolha o dia e o técnico."
         }
       ]
     },
@@ -276,6 +300,14 @@
             "Mude a data da visita ou o técnico responsável. Salva sozinho, não tem botão Salvar.",
             "Ao atribuir ou trocar o técnico de uma corretiva, o aviso no Telegram vai só para esse técnico, para os gestores e para você. No app do celular, o aviso vai só para o técnico. Os outros técnicos e o plantão não são avisados. Se aparecer o recado de que ele está sem Telegram nem app, ligue para ele.",
             "Tudo o que muda na OS (troca de técnico, remarcação, status, chegada) aparece em frases na aba Histórico, com nome de quem fez e a hora."
+          ]
+        },
+        {
+          "titulo": "Aguardando peça e pedidos de ajuda",
+          "passos": [
+            "Retorno de equipamento retirado: na lista de OS, o filtro Aguardando peça mostra as OS de retorno, com o tempo de espera e a previsão. Quando a peça chegar, abra a OS e toque em Pronto para reinstalar — agendar; escolha o dia e o técnico.",
+            "Se o síndico ligar perguntando, ele vê Aguardando peça para reinstalação no painel dele. A visita de retorno não pode ser cancelada pelo síndico.",
+            "Pedido de ajuda de técnico: você recebe um aviso comum. No filtro Pediram ajuda, abra a OS e, em Ajuda e apoio, escolha o técnico e toque em Chamar apoio, ou Marcar como resolvido."
           ]
         },
         {
@@ -563,6 +595,28 @@
           ]
         },
         {
+          "titulo": "Precisa voltar (retirei o equipamento ou falta peça)",
+          "passos": [
+            "Retirou a bomba para a oficina ou ficou esperando uma peça? Antes de Finalizar OS, marque Precisa voltar.",
+            "Escolha o motivo: Retirei equipamento para conserto, Aguardando peça ou Outro (em Outro, escreva na observação). Marque o equipamento da lista, escreva uma observação e, se souber, a previsão de volta.",
+            "Ao finalizar, o sistema abre sozinho a OS de retorno, com o mesmo condomínio, equipamento e prioridade, e sem dia marcado. Ela fica como Aguardando peça ou conserto até o escritório marcar que está pronta.",
+            "A OS de retorno não tem prazo de 3 horas e não dispara alerta de urgência. Quando o escritório marcar o dia, você recebe um aviso normal.",
+            "Na OS de retorno aparece Retorno da OS e o link da visita anterior, com as fotos de antes e depois como referência. Na reinstalação, tire de novo a foto antes e depois de cada equipamento.",
+            "Sem sinal, o Precisa voltar também fica guardado no celular e sobe junto com a finalização. O sistema não cria a OS de retorno duas vezes."
+          ]
+        },
+        {
+          "titulo": "Pedir ajuda e ficar de apoio",
+          "passos": [
+            "Com a OS em andamento, no bloco Ajuda e apoio, toque em Pedir ajuda. Escolha o motivo (Equipamento pesado, Preciso de outro técnico, Dúvida técnica ou Outro) e escreva uma observação curta.",
+            "O escritório e quem está de plantão recebem um aviso comum no celular. O pedido fica Aberto até chamarem um técnico de apoio ou marcarem como resolvido.",
+            "Pedir ajuda precisa de internet: não fica guardado para enviar depois. Sem sinal, a tela avisa Sem sinal, ligue para o plantão. Ligue para o escritório ou para quem está de plantão.",
+            "Foi chamado para apoiar? Você recebe um aviso e a OS aparece na sua lista e na sua rota com o selo Apoio. Você pode ver a OS, tirar fotos na aba Fotos e deixar uma nota no bloco Ajuda e apoio.",
+            "Quem finaliza a OS, registra chegada, checklist e assinaturas continua sendo o técnico responsável. O apoio não finaliza.",
+            "Técnico de plantão também pode chamar um colega de apoio, pelo mesmo bloco, quando o pedido chegar."
+          ]
+        },
+        {
           "titulo": "Trabalhar sem sinal",
           "passos": [
             "Antes de sair, abra o Sistema com sinal (Wi-Fi ou 4G) pelo menos uma vez no celular e deixe a lista de OS carregar. Assim as suas OS de hoje e de amanhã ficam guardadas no aparelho. Se nunca abriu com sinal naquele celular, não há o que mostrar sem sinal.",
@@ -636,6 +690,14 @@
         {
           "pergunta": "O condomínio diz que não me vê no mapa.",
           "resposta": "Confira se a OS está aberta na tela e se você permitiu a localização. Abrir outro app ou bloquear a tela interrompe o envio. Volte para a OS e espere alguns segundos: o último envio aparece no bloco."
+        },
+        {
+          "pergunta": "Retirei a bomba e vou voltar outro dia. O que faço?",
+          "resposta": "Antes de finalizar, marque Precisa voltar, escolha o motivo e o equipamento. O sistema abre a OS de retorno sozinho."
+        },
+        {
+          "pergunta": "Preciso de ajuda e estou sem sinal.",
+          "resposta": "O pedido de ajuda precisa de internet. Ligue para o escritório ou para quem está de plantão (em Escala de plantão aparece quem é)."
         }
       ]
     },
@@ -688,6 +750,13 @@
             "Quando o técnico toca em Estou a caminho, o atendimento mostra um mapa com ele e o condomínio, e o texto Técnico (nome) a caminho · chega em ~X min (estimativa).",
             "Quando finaliza, aparece o botão Baixar relatório (PDF). A tela atualiza sozinha a cada 30 segundos.",
             "Os chamados que você abriu e já terminaram ficam em Chamados recentes, com a situação de cada um."
+          ]
+        },
+        {
+          "titulo": "Aguardando peça para reinstalação",
+          "passos": [
+            "Quando o técnico retira um equipamento para conserto ou espera uma peça, o painel mostra Aguardando peça para reinstalação (ou Equipamento em conserto), com a previsão quando houver.",
+            "A Amotex avisa quando a visita de reinstalação for marcada. Essa visita não pode ser cancelada pelo painel; para mudar, ligue para a Amotex."
           ]
         },
         {

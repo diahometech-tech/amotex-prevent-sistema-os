@@ -1,7 +1,7 @@
 import { lerCorpoJson } from '@/lib/corpo-requisicao';
 import { NextRequest, NextResponse } from 'next/server';
 import { Database } from '@/lib/db';
-import { getSessionFromRequest, podeOperarOS } from '@/lib/auth';
+import { getSessionFromRequest, podeAnexarFotoOS } from '@/lib/auth';
 import { podeOperarCampo } from '@/lib/roles';
 import { saveOsFotoDataUrl } from '@/lib/uploads';
 
@@ -22,8 +22,9 @@ export async function POST(request: NextRequest, context: RouteContext) {
   }
   const os = await Database.getOSById(id);
   if (!os) return NextResponse.json({ error: 'OS não encontrada.' }, { status: 404 });
-  // Escrita: o técnico só mexe na OS que é dele (ver a OS de outro é só leitura).
-  if (!podeOperarOS(session, os)) {
+  // Escrita: o técnico só mexe na OS que é dele (ver a OS de outro é só leitura),
+  // exceto o técnico de apoio, que também anexa foto.
+  if (!podeAnexarFotoOS(session, os)) {
     return NextResponse.json({ error: 'Esta OS não está com você. Assuma a OS antes de mexer nela.' }, { status: 403 });
   }
   try {
