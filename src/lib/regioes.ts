@@ -14,6 +14,23 @@ export function ordemRegiao(regiao?: string | null): number {
   return i === -1 ? REGIOES.length : i;
 }
 
+// Cor de cada região nas listas de planejamento e rota (ponto/borda ao lado do
+// nome — o nome da região sempre aparece escrito, a cor só ajuda a achar).
+const COR_REGIAO: Record<Regiao, string> = {
+  Centro: '#b58cf0',
+  'Zona Norte': '#3987e5',
+  'Zona Sul': '#2f9e58',
+  'Zona Leste': '#d95926',
+  'Zona Oeste': '#1fb5b5',
+  'Grande SP': '#d86fa8',
+  Outra: '#9baac4',
+};
+const COR_SEM_REGIAO = '#5f7190';
+
+export function corDaRegiao(regiao?: string | null): string {
+  return COR_REGIAO[(regiao ?? '') as Regiao] ?? COR_SEM_REGIAO;
+}
+
 /** Valida o que veio do formulário/planilha: devolve a região da lista (sem importar caixa/acento) ou undefined. */
 export function normalizarRegiao(valor: unknown): Regiao | undefined {
   if (typeof valor !== 'string') return undefined;
@@ -52,6 +69,24 @@ export function regiaoPorCep(cep?: string | null): Regiao | undefined {
     case 8: return Number(d.slice(0, 5)) < 8500 ? 'Zona Leste' : 'Grande SP';
     default: return 'Outra';
   }
+}
+
+/**
+ * Valida as regiões de atuação do técnico (lista vinda do formulário/API).
+ * Aceita só nomes da lista fixa (sem importar caixa/acento), sem repetir, na
+ * ordem de REGIOES. `null`/vazio = limpar (atende qualquer região). Qualquer
+ * item fora da lista ou formato que não seja lista = undefined (inválido).
+ */
+export function normalizarRegioesAtuacao(valor: unknown): Regiao[] | undefined {
+  if (valor === null || valor === '') return [];
+  if (!Array.isArray(valor)) return undefined;
+  const achadas = new Set<Regiao>();
+  for (const item of valor) {
+    const r = normalizarRegiao(item);
+    if (!r) return undefined;
+    achadas.add(r);
+  }
+  return REGIOES.filter((r) => achadas.has(r));
 }
 
 export interface PontoGeografico {

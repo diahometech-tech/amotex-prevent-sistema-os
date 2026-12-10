@@ -3,6 +3,7 @@ import { Database, type User } from '@/lib/db';
 import { getSessionFromRequest, canManageUsers } from '@/lib/auth';
 import { isAdmin, isEscritorio, isPapelValido, isTecnico } from '@/lib/roles';
 import { normalizarEspecialidade, normalizarTelegramChatId } from '@/lib/usuario-campos';
+import { normalizarRegioesAtuacao } from '@/lib/regioes';
 
 function safe(u: User) {
   const { senha_hash: _senha_hash, ...rest } = u;
@@ -68,6 +69,8 @@ export async function POST(request: NextRequest) {
     if (telegram_chat_id === undefined) {
       return NextResponse.json({ error: 'ID do Telegram inválido (só números).' }, { status: 400 });
     }
+    const regioes_atuacao = papel === 'tecnico' ? normalizarRegioesAtuacao(body.regioes_atuacao ?? null) : [];
+    if (regioes_atuacao === undefined) return NextResponse.json({ error: 'Região de atuação inválida.' }, { status: 400 });
     const exists = await Database.getUserByLogin(login);
     if (exists) {
       return NextResponse.json({ error: 'Este login já existe.' }, { status: 409 });
@@ -76,6 +79,7 @@ export async function POST(request: NextRequest) {
       nome, login, senha, papel, condominio_id,
       especialidade: especialidade ?? undefined,
       telegram_chat_id: telegram_chat_id ?? undefined,
+      regioes_atuacao,
     });
     return NextResponse.json({ success: true, user: safe(user) });
   } catch (e) {

@@ -195,6 +195,12 @@ export function podeGerirPlantao(role?: UserRole): boolean {
   return isEscritorio(role);
 }
 
+// Definir em que regiões cada técnico atua (usado por "Sugerir por região").
+// O gestor edita em Usuários; a secretária também pode, pois monta as rotas.
+export function podeDefinirRegioesAtuacao(role?: UserRole): boolean {
+  return isEscritorio(role);
+}
+
 // Ver a rota de qualquer técnico (o técnico só vê a própria).
 export function podeVerRotaDeTodos(role?: UserRole): boolean {
   return isEscritorio(role);

@@ -73,13 +73,17 @@
         {
           "titulo": "Rotas e planejamento de preventivas",
           "passos": [
-            "Em Rotas você vê as visitas do dia, agrupadas por condomínio e ordenadas por região e CEP (a região aparece em cada parada; condomínio sem região vem por último; corretiva urgente sobe para o topo). Use as setas para mudar o dia e Hoje para voltar.",
+            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: o sistema sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
             "Filtre por técnico para ver a rota de cada um.",
             "Filtre por região para ver só a zona que interessa (Centro, Zona Norte, Zona Sul, Zona Leste, Zona Oeste, Grande SP, Outra ou Sem região).",
+            "Totais e aviso de rota espalhada: no alto da lista aparecem os totais do dia por região e por técnico. Se o dia de um técnico mistura regiões distantes (por exemplo, Zona Sul e Zona Norte) ou tem uma visita a mais de 15 km da seguinte, aparece uma faixa amarela \"Rota espalhada: ...\". O mesmo aviso aparece ao trocar o técnico ou o dia dentro de uma OS. É só aviso: não bloqueia nada, e você decide se mantém.",
             "Para montar o mês, clique em Planejar preventivas do mês, escolha o mês e clique em Ver prévia.",
             "Confira a distribuição por dia e por técnico. Só então clique em Criar OS preventivas.",
             "Rodar de novo no mesmo mês não duplica: quem já tem preventiva no mês fica de fora.",
             "O planejamento agrupa por região: quem já fez preventiva antes volta no mesmo dia do mês; os novos vão para o dia e o técnico que já têm visita da mesma região, sem misturar regiões no mesmo dia quando dá. Na prévia aparece a região de cada visita. A reorganização das sobras também mantém a fila do dia agrupada por região.",
+            "Sugerir por região: em Rotas, clique em Sugerir por região, escolha o período (Só hoje, Esta semana, Próxima semana ou as datas) e clique em Ver sugestão. O sistema propõe técnico e dia para cada preventiva: cada condomínio vai para um técnico que atende a região dele, sem passar da meta por técnico/dia e sem juntar regiões distantes (como Zona Sul e Zona Norte) no mesmo dia do mesmo técnico, quando há outra saída. Por padrão só entram as preventivas sem técnico; marque Refazer também as visitas que já têm técnico para incluir as outras. Corretivas não entram: elas são urgentes e o técnico assume pelo aviso.",
+            "Confira a lista: cada visita mostra o condomínio, a região, o dia e o técnico sugerido. Para trocar, escolha outro técnico na própria linha; os totais e os avisos de rota espalhada se atualizam na hora. Nada é gravado até você clicar em Confirmar. Depois, cada mudança fica no histórico da OS como Redistribuída por região.",
+            "Regiões de cada técnico: na janela Sugerir por região, abra Regiões de cada técnico e marque onde cada um atua (por exemplo, Zona Sul e Centro). Sem nenhuma marcada, o técnico atende qualquer região. Salvou? Toque em Ver sugestão de novo para refazer a proposta. O planejamento do mês também passa a preferir o técnico que atende a região do condomínio.",
             "Técnico só de Corretiva não entra no planejamento de preventivas.",
             "Meta por técnico/dia: em Rotas, o campo Meta por técnico/dia (padrão 5) define quantas preventivas cada técnico faz por dia, de segunda a sexta. Altere o número e clique em Salvar meta; vale para os próximos planejamentos e reorganizações.",
             "Planejar preventivas aos sábados: ao lado da meta, o interruptor liga o sábado como dia de preventiva (padrão desligado; domingo nunca entra). Vale para o planejamento do mês, para a reorganização das sobras e para o próximo dia útil. A mudança salva na hora.",
@@ -125,6 +129,7 @@
           "passos": [
             "Em Usuários, preencha Nome, Login, Senha inicial e Papel (Técnico, Síndico, Secretária ou Gestor).",
             "Para técnico, escolha a especialidade: Corretiva e preventiva, só Corretiva (urgências) ou só Preventiva (rota mensal).",
+            "Para técnico, marque também as Regiões de atuação (por exemplo, Zona Sul e Centro): é onde ele atende. Sem nenhuma marcada, atende qualquer região. Elas orientam Rotas › Sugerir por região e o planejamento do mês, para não misturar zonas distantes no mesmo dia do mesmo técnico.",
             "Informe o ID do Telegram para a pessoa receber os avisos de corretiva. O selo APP, ao lado do selo do Telegram, mostra quem ligou os avisos no app do celular; quem tem um dos dois recebe o aviso.",
             "Para a secretária, escolha o papel Secretária. Informe o ID do Telegram dela para receber os avisos de corretiva junto com os gestores.",
             "Clique em + Criar acesso e passe o login e a senha para a pessoa.",
@@ -219,6 +224,10 @@
         {
           "pergunta": "Aparece o técnico no mapa, mas sem Chega em ~X min.",
           "resposta": "O condomínio ainda não tem localização no mapa. Em Condomínios, toque em Editar e preencha Localização no mapa."
+        },
+        {
+          "pergunta": "A sugestão por região mandou um condomínio para o técnico errado.",
+          "resposta": "Na própria janela Sugerir por região, troque o técnico na linha do condomínio antes de confirmar. Se o erro vier da região, confira o cadastro do condomínio (campo Região) e as Regiões de cada técnico, e toque em Ver sugestão de novo. Depois de confirmado, mude o técnico dentro da OS: a faixa amarela avisa se o dia dele ficou espalhado."
         }
       ]
     },
@@ -289,13 +298,17 @@
         {
           "titulo": "Rotas do dia e preventivas do mês",
           "passos": [
-            "Em Rotas você vê as visitas do dia, agrupadas por condomínio e ordenadas por região e CEP (a região aparece em cada parada; condomínio sem região vem por último; corretiva urgente sobe para o topo). Use as setas para mudar o dia e Hoje para voltar.",
+            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: o sistema sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
             "Escolha um técnico no filtro para ver a rota dele.",
             "Escolha uma região no filtro para ver só a zona que interessa.",
+            "Totais e aviso de rota espalhada: no alto da lista aparecem os totais do dia por região e por técnico. Se o dia de um técnico mistura regiões distantes (por exemplo, Zona Sul e Zona Norte) ou tem uma visita a mais de 15 km da seguinte, aparece uma faixa amarela \"Rota espalhada: ...\". O mesmo aviso aparece ao trocar o técnico ou o dia dentro de uma OS. É só aviso: não bloqueia nada, e você decide se mantém.",
             "Para montar o mês, clique em Planejar preventivas do mês, escolha o mês e clique em Ver prévia.",
             "Confira a distribuição por dia e por técnico. Só então clique em Criar OS preventivas.",
             "Rodar de novo no mesmo mês não duplica: quem já tem preventiva no mês fica de fora.",
             "O planejamento agrupa por região: os condomínios novos vão para o dia e o técnico que já têm visita da mesma região, sem misturar regiões no mesmo dia quando dá.",
+            "Sugerir por região: em Rotas, clique em Sugerir por região, escolha o período (Só hoje, Esta semana, Próxima semana ou as datas) e clique em Ver sugestão. O sistema propõe técnico e dia para cada preventiva: cada condomínio vai para um técnico que atende a região dele, sem passar da meta por técnico/dia e sem juntar regiões distantes (como Zona Sul e Zona Norte) no mesmo dia do mesmo técnico, quando há outra saída. Por padrão só entram as preventivas sem técnico; marque Refazer também as visitas que já têm técnico para incluir as outras. Corretivas não entram: elas são urgentes e o técnico assume pelo aviso.",
+            "Confira a lista: cada visita mostra o condomínio, a região, o dia e o técnico sugerido. Para trocar, escolha outro técnico na própria linha; os totais e os avisos de rota espalhada se atualizam na hora. Nada é gravado até você clicar em Confirmar. Depois, cada mudança fica no histórico da OS como Redistribuída por região.",
+            "Regiões de cada técnico: na janela Sugerir por região, abra Regiões de cada técnico e marque onde cada um atua (por exemplo, Zona Sul e Centro). Sem nenhuma marcada, o técnico atende qualquer região. Salvou? Toque em Ver sugestão de novo para refazer a proposta. O planejamento do mês também passa a preferir o técnico que atende a região do condomínio.",
             "Você não marca visita como feita. Isso é do técnico, quando chega ao condomínio.",
             "Meta por técnico/dia: em Rotas, o campo Meta por técnico/dia (padrão 5) define quantas preventivas cada técnico faz por dia, de segunda a sexta. Altere o número e clique em Salvar meta; vale para os próximos planejamentos e reorganizações.",
             "Planejar preventivas aos sábados: ao lado da meta, o interruptor liga o sábado como dia de preventiva (padrão desligado; domingo nunca entra). Vale para o planejamento do mês, para a reorganização das sobras e para o próximo dia útil. A mudança salva na hora.",
@@ -447,7 +460,8 @@
           "titulo": "Minha rota do dia",
           "passos": [
             "Abra Rotas no menu. A tela mostra só as suas visitas, sob o título Minha rota.",
-            "As paradas vêm ordenadas por região e CEP, com a região escrita em cada condomínio, para você fazer o que fica perto em sequência. Corretiva urgente sobe para o topo.",
+            "As paradas vêm numeradas na ordem de proximidade (cada uma é a mais perto da anterior), com a região escrita e uma cor ao lado do condomínio, para você fazer o que fica perto em sequência. Se o condomínio ainda não tem localização no mapa, a ordem segue a região e o CEP. Corretiva urgente sobe para o topo.",
+            "Se o seu dia mistura regiões distantes (por exemplo, Zona Sul e Zona Norte), aparece uma faixa amarela \"Rota espalhada\". É só um aviso para o gestor reorganizar; você segue a rota normalmente.",
             "Use as setas para ver os próximos dias.",
             "Ao chegar no condomínio, clique em Cheguei no local (na rota ou dentro da OS). Fica registrado \"Chegou às\" com a hora. Sem sinal, a chegada fica guardada no aparelho com a hora do toque e sobe sozinha quando a internet voltar.",
             "No alto da rota aparece quantas visitas você já fez no dia, por exemplo 3 de 5 feitas hoje.",

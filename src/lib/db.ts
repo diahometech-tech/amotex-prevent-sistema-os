@@ -244,6 +244,10 @@ export interface User {
   // painel. Com alguém de plantão, o aviso de corretiva vai só pra ele (e pros
   // gestores); sem ninguém marcado, vai pra todos — ver src/lib/plantao.ts.
   de_plantao?: boolean;
+  // Só técnico: regiões em que ele atua (ex.: Zona Sul + Centro). Vazio/ausente =
+  // atende qualquer região. Usado por "Sugerir por região" e pelo planejamento
+  // mensal (src/lib/rotas-regiao.ts) para não misturar zonas distantes no dia.
+  regioes_atuacao?: string[];
   senha_hash: string;
   ativo: boolean;
   criado_em: string;
@@ -1362,6 +1366,7 @@ export class Database {
       especialidade: data.especialidade,
       telegram_chat_id: data.telegram_chat_id,
       de_plantao: data.de_plantao ?? false,
+      regioes_atuacao: data.regioes_atuacao ?? [],
       senha_hash: data.senha ? hashPassword(data.senha) : (data.senha_hash || ''),
       ativo: data.ativo ?? true,
       criado_em: new Date().toISOString(),

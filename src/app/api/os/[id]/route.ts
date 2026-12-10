@@ -4,7 +4,7 @@ import { avisarCondominio } from '@/lib/aviso-condominio';
 import { Database, FinalizacaoBloqueadaError, type OS } from '@/lib/db';
 import { hojeISO, normalizarDataProgramada } from '@/lib/os-agenda';
 import { getSessionFromRequest, getClientIp, podeVerOS, podeLerOS, podeOperarOS, condominioParaPapel, osParaPapel } from '@/lib/auth';
-import { avaliarAssumirOS, isScopedToOwnCondominio, isTecnico, podeAgendarOS, podeApagarOS, podeCancelarOS, podeMarcarACaminho, podeOperarCampo } from '@/lib/roles';
+import { avaliarAssumirOS, isEscritorio, isScopedToOwnCondominio, isTecnico, podeAgendarOS, podeApagarOS, podeCancelarOS, podeMarcarACaminho, podeOperarCampo } from '@/lib/roles';
 import { enviarPushUsuarios } from '@/lib/push';
 import { camposDeLocalizacao, lerLocalizacao } from '@/lib/localizacao';
 import { saveAssinaturaDataUrl, saveOsPdfBuffer } from '@/lib/uploads';
@@ -14,6 +14,7 @@ import { avisarCorretiva } from '@/lib/notificacao-corretiva';
 import { vinculosDaOS } from '@/lib/os-vinculos';
 import { chegadaPreencheCondominio } from '@/lib/rastreio';
 import { avaliarFinalizar, horaDeCampoValida, pisoDaOS } from '@/lib/hora-campo';
+import { avisoRotaEspalhada } from '@/lib/aviso-rota';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -428,7 +429,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         }
       }
     }
-    return NextResponse.json({ success: true, os: os ? osParaPapel(session.role, os) : os, ...(aviso ? { aviso } : {}) });
+    // Rota espalhada (só aviso): quando o escritório muda técnico ou dia, avisa se o
+    // dia desse técnico ficou misturando regiões distantes.
+    let avisoRota: string | null = null;
+    const mudouTecnico = updates.tecnico_id !== undefined && (updates.tecnico_id ?? null) !== (original.tecnico_id ?? null);
+    const mudouDia = updates.data_programada !== undefined && (updates.data_programada ?? null) !== (original.data_programada ?? null);
+    if (os && isEscritorio(session.role) && (mudouTecnico || mudouDia)) {
+      avisoRota = await avisoRotaEspalhada(os).catch(() => null);
+    }
+    return NextResponse.json({
+      success: true, os: os ? osParaPapel(session.role, os) : os,
+      ...(aviso ? { aviso } : {}), ...(avisoRota ? { avisoRota } : {}),
+    });
   } catch (e) {
     console.error('Erro ao atualizar OS:', e);
     return NextResponse.json({ error: 'Erro interno.' }, { status: 500 });

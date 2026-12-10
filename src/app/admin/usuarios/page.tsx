@@ -13,6 +13,7 @@ import { EmptyState, Spinner } from '@/components/ui/EmptyState';
 import { ROLE_LABELS } from '@/lib/permissions';
 import { PlantaoCard } from '@/components/equipe/PlantaoCard';
 import { Paginacao } from '@/components/ui/Paginacao';
+import { SeletorRegioes } from '@/components/equipe/SeletorRegioes';
 import { usePaginacao } from '@/lib/usePaginacao';
 import type { Condominio, Especialidade, UserRole } from '@/lib/db';
 
@@ -27,6 +28,7 @@ interface UserRow {
   telegram_chat_id?: string;
   app_ativo?: boolean; // notificação do app ligada em algum aparelho
   de_plantao?: boolean;
+  regioes_atuacao?: string[];
   ativo: boolean;
   criado_em: string;
 }
@@ -64,6 +66,7 @@ function UsuariosContent() {
     papel: 'tecnico' as UserRole,
     condominio_id: '',
     especialidade: '' as Especialidade | '',
+    regioes_atuacao: [] as string[],
     telegram_chat_id: '',
   });
 
@@ -72,6 +75,7 @@ function UsuariosContent() {
     papel: 'tecnico' as UserRole,
     condominio_id: '',
     especialidade: '' as Especialidade | '',
+    regioes_atuacao: [] as string[],
     telegram_chat_id: '',
   });
   const [confirmandoPerfil, setConfirmandoPerfil] = useState(false);
@@ -140,13 +144,14 @@ function UsuariosContent() {
           papel: createForm.papel,
           condominio_id: createForm.papel === 'sindico' ? createForm.condominio_id : undefined,
           especialidade: createForm.papel === 'tecnico' ? createForm.especialidade : undefined,
+          regioes_atuacao: createForm.papel === 'tecnico' ? createForm.regioes_atuacao : undefined,
           telegram_chat_id: createForm.telegram_chat_id || undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
         setMsg(`"${createForm.login}" criado.`);
-        setCreateForm({ nome: '', login: '', senha: '', papel: 'tecnico', condominio_id: '', especialidade: '', telegram_chat_id: '' });
+        setCreateForm({ nome: '', login: '', senha: '', papel: 'tecnico', condominio_id: '', especialidade: '', regioes_atuacao: [], telegram_chat_id: '' });
         load();
       } else {
         setCreateError(data.error || 'Falha ao criar usuário.');
@@ -198,6 +203,7 @@ function UsuariosContent() {
       papel: u.papel,
       condominio_id: u.condominio_id ?? '',
       especialidade: u.especialidade ?? '',
+      regioes_atuacao: u.regioes_atuacao ?? [],
       telegram_chat_id: u.telegram_chat_id ?? '',
     });
     setEditError('');
@@ -233,7 +239,7 @@ function UsuariosContent() {
         body: JSON.stringify({
           papel,
           ...(papel === 'sindico' ? { condominio_id: editForm.condominio_id } : {}),
-          ...(papel === 'tecnico' ? { especialidade: editForm.especialidade } : {}),
+          ...(papel === 'tecnico' ? { especialidade: editForm.especialidade, regioes_atuacao: editForm.regioes_atuacao } : {}),
           ...(papel !== 'sindico' ? { telegram_chat_id: editForm.telegram_chat_id } : {}),
         }),
       });
@@ -365,6 +371,11 @@ function UsuariosContent() {
                 </Select>
               </Field>
             )}
+            {createForm.papel === 'tecnico' && (
+              <Field label="Regiões de atuação" hint="Onde este técnico atende. Sem nenhuma marcada, atende qualquer região. Usado em Rotas › Sugerir por região e no planejamento do mês">
+                <SeletorRegioes idPrefix="novo-regiao" value={createForm.regioes_atuacao} onChange={(regioes_atuacao) => setCreateForm({ ...createForm, regioes_atuacao })} />
+              </Field>
+            )}
             {createForm.papel !== 'sindico' && (
               <Field label="ID do Telegram" hint={TELEGRAM_HINT}>
                 <Input
@@ -409,6 +420,11 @@ function UsuariosContent() {
                 <Badge tone={PAPEL_TONE[u.papel]}>{ROLE_LABELS[u.papel]}</Badge>
                 {u.papel === 'tecnico' && (
                   <span className="text-xs text-amx-muted">{ESPECIALIDADE_LABEL[u.especialidade ?? '']}</span>
+                )}
+                {u.papel === 'tecnico' && (
+                  <span className="text-xs text-amx-muted">
+                    {u.regioes_atuacao && u.regioes_atuacao.length > 0 ? `Atua em: ${u.regioes_atuacao.join(', ')}` : 'Atua em qualquer região'}
+                  </span>
                 )}
                 {u.papel === 'tecnico' && u.de_plantao && <Badge tone="success">De plantão</Badge>}
                 {u.papel !== 'sindico' && (
@@ -493,6 +509,11 @@ function UsuariosContent() {
                   </option>
                 ))}
               </Select>
+            </Field>
+          )}
+          {editForm.papel === 'tecnico' && (
+            <Field label="Regiões de atuação" hint="Sem nenhuma marcada, atende qualquer região">
+              <SeletorRegioes idPrefix="editar-regiao" value={editForm.regioes_atuacao} onChange={(regioes_atuacao) => setEditForm({ ...editForm, regioes_atuacao })} />
             </Field>
           )}
           {editForm.papel !== 'sindico' && (
