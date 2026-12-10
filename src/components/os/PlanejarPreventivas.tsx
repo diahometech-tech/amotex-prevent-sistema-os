@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/Button';
 import { ModalHeader } from '@/components/ui/Modal';
 import { Field, Input } from '@/components/ui/Form';
 import { formatarDataCurta, hojeISO } from '@/lib/os-agenda';
+import { avaliarRotasPorTecnicoDia } from '@/lib/rotas-regiao';
+import { AvisoRotaEspalhada, EtiquetaRegiao, ResumoRegioes } from '@/components/os/ResumoRegioes';
 
 interface ItemPrevia {
   condominio_id: string;
@@ -65,6 +67,15 @@ export function PlanejarPreventivas({ onClose, onCriado }: { onClose: () => void
     return m;
   }, [previa]);
 
+  const nomeTecnico = useMemo(() => {
+    const m = new Map((previa?.itens ?? []).map((i) => [i.tecnico_id, i.tecnico_nome]));
+    return (id: string) => m.get(id);
+  }, [previa]);
+  const avisos = useMemo(
+    () => avaliarRotasPorTecnicoDia((previa?.itens ?? []).map((i) => ({ tecnico_id: i.tecnico_id, data: i.data, regiao: i.regiao }))),
+    [previa]
+  );
+
   return (
     <>
       <ModalHeader title="Planejar preventivas do mês" subtitle="Na frequência de cada condomínio (mensal, quinzenal ou semanal), agrupando por região" onClose={onClose} />
@@ -97,7 +108,7 @@ export function PlanejarPreventivas({ onClose, onCriado }: { onClose: () => void
             </div>
             <p className="text-xs text-amx-muted">
               Condomínio que já fez preventiva antes volta no mesmo dia do mês. Os novos vão para o dia que já tem visita da
-              mesma região, sem misturar regiões quando dá. Quem já tem preventiva no mês fica de fora, então rodar de novo
+              mesma região, sem misturar regiões quando dá. Se o técnico tem regiões de atuação (em Usuários), a visita vai para quem atende a região. Quem já tem preventiva no mês fica de fora, então rodar de novo
               não duplica.
             </p>
 
@@ -114,6 +125,11 @@ export function PlanejarPreventivas({ onClose, onCriado }: { onClose: () => void
                   técnico por dia
                   {previa.jaAgendados > 0 ? ` · ${previa.jaAgendados} já agendada${previa.jaAgendados !== 1 ? 's' : ''} no mês` : ''}
                 </p>
+
+                <ResumoRegioes tecnicoDe nomeTecnico={nomeTecnico} itens={previa.itens} />
+                {avisos.map((a) => (
+                  <AvisoRotaEspalhada key={`${a.tecnico_id}|${a.data}`} texto={a.aviso.texto} detalhe={`${nomeTecnico(a.tecnico_id) ?? 'técnico'}, ${formatarDataCurta(a.data)}`} />
+                ))}
 
                 {!!previa.acimaDaMeta && (
                   <p className="text-xs font-semibold text-amx-red-hover">
@@ -153,7 +169,7 @@ export function PlanejarPreventivas({ onClose, onCriado }: { onClose: () => void
                             <tr key={`${i.condominio_id}-${i.data}`} className="border-t border-amx-line text-white">
                               <td className="px-2 py-1.5 text-amx-muted whitespace-nowrap">{formatarDataCurta(i.data)}</td>
                               <td className="px-2 py-1.5 font-semibold">{i.condominio_nome}</td>
-                              <td className="px-2 py-1.5 text-amx-muted whitespace-nowrap">{i.regiao || '—'}</td>
+                              <td className="px-2 py-1.5 whitespace-nowrap"><EtiquetaRegiao regiao={i.regiao} /></td>
                               <td className="px-2 py-1.5">{i.tecnico_nome}</td>
                             </tr>
                           ))}

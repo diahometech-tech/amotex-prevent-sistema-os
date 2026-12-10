@@ -27,6 +27,12 @@ export interface AvisoPush {
   url?: string;
   /** Mesmo `tag` substitui a notificação anterior em vez de empilhar. */
   tag?: string;
+  /**
+   * Corretiva/urgente: o aparelho mostra a notificação até a pessoa tocar,
+   * com vibração longa e ações; com o app aberto, a tela vermelha com som.
+   * O navegador não toca com o celular no silencioso nem como uma ligação.
+   */
+  urgente?: boolean;
 }
 
 export interface ResultadoPush {
@@ -113,6 +119,24 @@ export function endpointValido(endpoint: unknown): endpoint is string {
   return SUFIXOS_PUSH.some((s) => url.hostname === s || url.hostname.endsWith(`.${s}`));
 }
 
+// Corpo enviado ao service worker (public/sw.js). `urgente` só vai quando é
+// verdadeiro: aviso comum tem exatamente o formato de sempre.
+export function montarPayloadPush(aviso: AvisoPush): string {
+  return JSON.stringify({
+    titulo: aviso.titulo,
+    corpo: aviso.corpo,
+    url: aviso.url ?? '/',
+    tag: aviso.tag,
+    ...(aviso.urgente ? { urgente: true } : {}),
+  });
+}
+
+// Vale para todo aviso (comum ou urgente). Prioridade alta acorda o aparelho em soneca (Doze, no Android); o TTL de 3h é
+// o prazo de chegada: aparelho sem sinal ainda recebe ao voltar dentro do prazo.
+export function opcoesEnvioPush(): { TTL: number; urgency: 'high' } {
+  return { TTL: TTL_SEGUNDOS, urgency: 'high' };
+}
+
 function statusDoErro(e: unknown): number | undefined {
   const s = (e as { statusCode?: unknown } | null)?.statusCode;
   return typeof s === 'number' ? s : undefined;
@@ -128,7 +152,8 @@ export async function enviarPushUsuarios(usuarioIds: string[], aviso: AvisoPush)
 
     const { publica, privada } = await chaves();
     const detalhes = { subject: assunto(), publicKey: publica, privateKey: privada };
-    const payload = JSON.stringify({ titulo: aviso.titulo, corpo: aviso.corpo, url: aviso.url ?? '/', tag: aviso.tag });
+    const payload = montarPayloadPush(aviso);
+    const opcoes = opcoesEnvioPush();
     const alcancados = new Set<string>();
 
     await Promise.all(
@@ -137,7 +162,7 @@ export async function enviarPushUsuarios(usuarioIds: string[], aviso: AvisoPush)
           await webpush.sendNotification(
             { endpoint: i.endpoint, keys: { p256dh: i.p256dh, auth: i.auth } },
             payload,
-            { vapidDetails: detalhes, TTL: TTL_SEGUNDOS, urgency: 'high', timeout: TIMEOUT_MS }
+            { vapidDetails: detalhes, ...opcoes, timeout: TIMEOUT_MS }
           );
           resultado.enviados++;
           alcancados.add(i.usuario_id);

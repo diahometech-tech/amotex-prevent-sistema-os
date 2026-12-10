@@ -1,5 +1,7 @@
 'use client';
 
+import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
+import { preCarregarOS, salvoEm } from '@/lib/offline-cache';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
@@ -8,6 +10,7 @@ import { EmptyState, Spinner } from '@/components/ui/EmptyState';
 import { Modal, ModalHeader } from '@/components/ui/Modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { OSModal } from '@/components/os/OSModal';
+import { CondominioSelect } from '@/components/cadastro/CondominioSelect';
 import { isEscritorio, podeAbrirOS } from '@/lib/roles';
 import { compararPorPrioridade, computeOsPrioridade, OS_STATUS_LABELS, type OsPrioridade } from '@/lib/os-priority';
 import { formatarDataCurta, hojeISO } from '@/lib/os-agenda';
@@ -60,6 +63,7 @@ function OsListContent() {
   const [condominios, setCondominios] = useState<Condominio[]>([]);
   const [tecnicos, setTecnicos] = useState<TecnicoLite[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dadosSalvosEm, setDadosSalvosEm] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const [busca, setBusca] = useState('');
@@ -102,6 +106,8 @@ function OsListContent() {
       if (osRes.ok) {
         const data = await osRes.json();
         setOss(data.oss || []);
+        setDadosSalvosEm(salvoEm(osRes));
+        if (!salvoEm(osRes) && user?.role === 'tecnico') void preCarregarOS(data.oss || [], user.id);
       } else {
         const data = await osRes.json().catch(() => ({}));
         setError(data.error || 'Não foi possível carregar as ordens de serviço.');
@@ -294,6 +300,7 @@ function OsListContent() {
         </div>
       </div>
 
+      <AvisoDadosSalvos em={dadosSalvosEm} onAtualizar={() => void load()} />
       {error && (
         <p className="text-xs font-semibold text-amx-red-hover bg-amx-red/10 mx-8 mt-4 rounded-lg px-3 py-2">{error}</p>
       )}
@@ -589,14 +596,7 @@ function NovaOsForm({
       ) : (
       <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
         <Field label="Condomínio" required>
-          <Select value={condominioId} onChange={(e) => setCondominioId(e.target.value)} required>
-            <option value="">Selecione...</option>
-            {condominios.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.nome}
-              </option>
-            ))}
-          </Select>
+          <CondominioSelect condominios={condominios} valor={condominioId} onChange={setCondominioId} />
         </Field>
         <Field label="Tipo" required>
           <Select value={tipo} onChange={(e) => setTipo(e.target.value as OsTipo)}>

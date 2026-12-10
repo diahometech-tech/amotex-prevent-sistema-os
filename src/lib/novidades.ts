@@ -18,6 +18,29 @@ export const TODOS_OS_PERFIS: UserRole[] = ['admin', 'secretaria', 'tecnico', 's
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: '2026-12-10-modo-sem-sinal',
+    data: '2026-12-10',
+    titulo: 'Agora dá para trabalhar sem sinal',
+    itens: [
+      'Abra o Sistema com sinal antes de sair: as suas OS de hoje e de amanhã ficam guardadas no celular.',
+      'Sem sinal você marca o checklist, cadastra equipamento, tira fotos, assina e finaliza a OS. Tudo aparece com o selo "aguardando envio" e sobe sozinho quando o sinal voltar.',
+      'Se algo não for aceito, aparece uma faixa vermelha com o motivo. Veja em Ajuda, seção Trabalhar sem sinal.',
+    ],
+    perfis: ['tecnico'],
+  },
+  {
+    id: '2026-12-10-busca-como-chegar-alerta',
+    data: '2026-12-10',
+    titulo: 'Busca de condomínio, Como chegar e alerta de corretiva',
+    itens: [
+      'Condomínios e Nova OS agora têm um campo de busca com lupa: digite parte do nome, da rua, do bairro ou da cidade.',
+      'Novo quadro Como chegar no condomínio e na OS, com a dica de acesso. Técnicos e escritório podem escrever e corrigir. Os botões do Waze e do Google Maps usam a localização exata quando ela está cadastrada.',
+      'Ao cadastrar equipamento, Salvar e cadastrar outro também existe na página do condomínio.',
+      'O aviso de corretiva ficou mais forte: não some sozinho, vibra bastante e, com o app aberto, aparece uma tela vermelha com som. No Android, deixe a notificação do app com som e prioridade alta nas configurações do celular.',
+    ],
+    perfis: ['admin', 'secretaria', 'tecnico'],
+  },
+  {
     id: '2026-11-25-tecnico-todas-as-os',
     data: '2026-11-25',
     titulo: 'Agora você vê todas as OS',

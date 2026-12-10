@@ -1,9 +1,10 @@
+import { lerCorpoJson } from '@/lib/corpo-requisicao';
 import { NextRequest, NextResponse } from 'next/server';
 import { avisarCondominio } from '@/lib/aviso-condominio';
 import { Database, FinalizacaoBloqueadaError, type OS } from '@/lib/db';
 import { hojeISO, normalizarDataProgramada } from '@/lib/os-agenda';
 import { getSessionFromRequest, getClientIp, podeVerOS, podeLerOS, podeOperarOS, condominioParaPapel, osParaPapel } from '@/lib/auth';
-import { avaliarAssumirOS, isScopedToOwnCondominio, isTecnico, podeAgendarOS, podeApagarOS, podeCancelarOS, podeMarcarACaminho, podeOperarCampo } from '@/lib/roles';
+import { avaliarAssumirOS, isEscritorio, isScopedToOwnCondominio, isTecnico, podeAgendarOS, podeApagarOS, podeCancelarOS, podeMarcarACaminho, podeOperarCampo } from '@/lib/roles';
 import { enviarPushUsuarios } from '@/lib/push';
 import { camposDeLocalizacao, lerLocalizacao } from '@/lib/localizacao';
 import { saveAssinaturaDataUrl, saveOsPdfBuffer } from '@/lib/uploads';
@@ -12,6 +13,8 @@ import { notifyN8n } from '@/lib/notify';
 import { avisarCorretiva } from '@/lib/notificacao-corretiva';
 import { vinculosDaOS } from '@/lib/os-vinculos';
 import { chegadaPreencheCondominio } from '@/lib/rastreio';
+import { avaliarFinalizar, horaDeCampoValida, pisoDaOS } from '@/lib/hora-campo';
+import { avisoRotaEspalhada } from '@/lib/aviso-rota';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -93,7 +96,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
   }
 
   try {
-    const body = await request.json();
+    const lido = await lerCorpoJson(request);
+    if (lido.resposta) return lido.resposta;
+    const body = lido.corpo ?? {};
     const {
       a_caminho, finalizar, cancelar, motivo, assinatura_zelador, assinatura_tecnico,
       assinatura_zelador_nome, assinatura_zelador_documento, ...rest
@@ -167,6 +172,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     // só leitura. Sem assumir, não registra chegada, assinatura nem finaliza.
     if (camposDeCampo.length > 0 && !podeOperarOS(session, original)) {
       return NextResponse.json({ error: 'Assuma a OS antes de registrar a chegada ou mexer nela.' }, { status: 403 });
+    }
+    // Finalizar de novo uma OS já finalizada (a fila offline reenvia quando a
+    // resposta se perdeu): 200 com a OS, sem refazer PDF nem avisos. Cancelada: 409.
+    // `finalizado_em` (hora do toque sem sinal) vale se for plausível (hora-campo.ts).
+    let saidaEm: string | undefined;
+    if (finalizar) {
+      const av = avaliarFinalizar(original, session);
+      if (av === 'ja_finalizada') {
+        return NextResponse.json({ success: true, os: osParaPapel(session.role, original), repetido: true });
+      }
+      if (av === 'cancelada') return NextResponse.json({ error: 'Esta OS foi cancelada.' }, { status: 409 });
+      saidaEm = horaDeCampoValida(rest.finalizado_em, Date.now(), pisoDaOS(original)) ?? undefined;
     }
     // Técnico só atribui a si mesmo (assumir); passar a OS adiante é do escritório.
     if (session.role === 'tecnico' && rest.tecnico_id !== undefined && rest.tecnico_id !== session.id) {
@@ -316,7 +333,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (finalizar) {
       let os;
       try {
-        os = await Database.finalizarOS(id, updates, session.name);
+        os = await Database.finalizarOS(id, updates, session.name, saidaEm);
       } catch (e) {
         // finalizarOS só lança de propósito FinalizacaoBloqueadaError (trava
         // de qualidade — ver src/lib/os-finalizacao.ts), cujas pendências são
@@ -412,7 +429,18 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         }
       }
     }
-    return NextResponse.json({ success: true, os: os ? osParaPapel(session.role, os) : os, ...(aviso ? { aviso } : {}) });
+    // Rota espalhada (só aviso): quando o escritório muda técnico ou dia, avisa se o
+    // dia desse técnico ficou misturando regiões distantes.
+    let avisoRota: string | null = null;
+    const mudouTecnico = updates.tecnico_id !== undefined && (updates.tecnico_id ?? null) !== (original.tecnico_id ?? null);
+    const mudouDia = updates.data_programada !== undefined && (updates.data_programada ?? null) !== (original.data_programada ?? null);
+    if (os && isEscritorio(session.role) && (mudouTecnico || mudouDia)) {
+      avisoRota = await avisoRotaEspalhada(os).catch(() => null);
+    }
+    return NextResponse.json({
+      success: true, os: os ? osParaPapel(session.role, os) : os,
+      ...(aviso ? { aviso } : {}), ...(avisoRota ? { avisoRota } : {}),
+    });
   } catch (e) {
     console.error('Erro ao atualizar OS:', e);
     return NextResponse.json({ error: 'Erro interno.' }, { status: 500 });

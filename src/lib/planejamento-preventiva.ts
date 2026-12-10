@@ -36,12 +36,20 @@
 //    prefere o técnico/dia que já tem visita da mesma região, depois um dia
 //    ainda sem região, e só por último mistura regiões no mesmo dia. Quem não
 //    tem região segue a regra antiga (dia mais vazio).
+//    Regiões de atuação do técnico (opcional, `regioesAtuacao`): quando algum
+//    técnico tem regiões cadastradas, quem atende a região do condomínio vem
+//    antes de todos nas escolhas acima; técnico sem regiões atende qualquer
+//    uma, mas depois de quem atende a região; quem atende só outras regiões
+//    fica por último. O teto mensal por técnico não segura quem atende a
+//    região (senão o excedente iria para outra zona); o teto por dia (a meta)
+//    vale sempre. Sem `regioesAtuacao` nada muda.
 // 6. Mês corrente: só agenda de hoje em diante. Visita do ciclo que já
 //    passou não é recriada; se TODAS já passaram e o condomínio não teve
 //    nenhuma no mês, ganha uma no dia mais próximo.
 import type { OS } from './db';
 import { DIAS_UTEIS_PREVENTIVA, ehDiaUtil, somarDias } from './os-agenda';
 import { compararGeografico } from './regioes';
+import { regioesDistantes } from './rotas-regiao';
 
 /** Meta padrão de visitas por técnico por dia (a configurável fica em meta-visitas.ts). */
 export const META_PADRAO_PLANEJAMENTO = 5;
@@ -137,6 +145,7 @@ export function planejarPreventivasMes({
   oss,
   meta = META_PADRAO_PLANEJAMENTO,
   diasUteis = DIAS_UTEIS_PREVENTIVA,
+  regioesAtuacao,
 }: {
   mes: string;
   hoje: string;
@@ -149,6 +158,8 @@ export function planejarPreventivasMes({
   meta?: number;
   /** Dias da semana (0 = domingo) em que a preventiva é agendada. */
   diasUteis?: readonly number[];
+  /** Regiões de atuação por técnico (id → regiões). Ausente ou vazio = sem preferência por região. */
+  regioesAtuacao?: Record<string, readonly string[]>;
 }): ResultadoPlano {
   const todosDias = diasDoMes(mes);
   // Só dias úteis recebem visita; os dias-alvo que caem no fim de semana vão
@@ -250,12 +261,27 @@ export function planejarPreventivasMes({
   const capacidadeMes = Math.ceil((totalVisitas + jaNoPeriodo) / tecnicos.length);
 
   const cargaTotal = (t: string) => dias.reduce((acc, d) => acc + (carga.get(chave(t, d)) ?? 0), 0);
+  // Regiões de atuação: 0 = atende a região do condomínio; 1 = técnico sem
+  // regiões cadastradas (atende qualquer uma); 2 = só atende outras regiões.
+  // Sem região no condomínio, ou ninguém com região cadastrada: sempre 0.
+  const usaRegioesAtuacao = tecnicos.some((t) => (regioesAtuacao?.[t]?.length ?? 0) > 0);
+  const faixaRegiao = (t: string, regiao: string): 0 | 1 | 2 => {
+    if (!usaRegioesAtuacao || !regiao) return 0;
+    const lista = regioesAtuacao?.[t] ?? [];
+    if (lista.length === 0) return 1;
+    return lista.includes(regiao) ? 0 : 2;
+  };
   const ocupar = (t: string, d: string, regiao = '') => {
     carga.set(chave(t, d), (carga.get(chave(t, d)) ?? 0) + 1);
     anotarRegiao(t, d, regiao);
   };
-  const temVaga = (t: string, d: string) =>
-    (carga.get(chave(t, d)) ?? 0) < capacidadeDia && cargaTotal(t) < capacidadeMes;
+  // O dia desse técnico já tem região distante da do condomínio (Sul × Norte, Leste × Oeste)?
+  // Só conta com regiões de atuação em uso: sem elas, a regra de afinidade acima já cobre.
+  const mistura = (t: string, d: string, regiao: string): boolean =>
+    usaRegioesAtuacao && !!regiao && [...(regioesNoDia.get(chave(t, d)) ?? [])].some((r) => regioesDistantes(r, regiao));
+  const temVaga = (t: string, d: string, regiao = '') =>
+    (carga.get(chave(t, d)) ?? 0) < capacidadeDia &&
+    (cargaTotal(t) < capacidadeMes || (usaRegioesAtuacao && !!regiao && (regioesAtuacao?.[t] ?? []).includes(regiao)));
 
   const itens: ItemPlano[] = [];
 
@@ -278,7 +304,7 @@ export function planejarPreventivasMes({
       const ordemTecnicos = (d: string) => {
         const nota = (t: string) => {
           const a = afinidade(t, d, regiao);
-          return a === 0 ? 0 : a === 1 ? (t === preferido ? 1 : 2) : t === preferido ? 3 : 4;
+          return (faixaRegiao(t, regiao) + (mistura(t, d, regiao) ? 3 : 0)) * 10 + (a === 0 ? 0 : a === 1 ? (t === preferido ? 1 : 2) : t === preferido ? 3 : 4);
         };
         return [...tecnicos].sort((a, b) => nota(a) - nota(b) || cargaTotal(a) - cargaTotal(b));
       };
@@ -286,7 +312,7 @@ export function planejarPreventivasMes({
       let escolhido: ItemPlano | null = null;
       for (const d of porDistancia) {
         if (!longeDosOutros(d)) continue;
-        const t = ordemTecnicos(d).find((tec) => temVaga(tec, d));
+        const t = ordemTecnicos(d).find((tec) => temVaga(tec, d, regiao));
         if (t) { escolhido = { condominio_id: pd.c.id, tecnico_id: t, data: d }; break; }
       }
       // Sem vaga (a meta não comporta o mês: `acimaDaMeta` avisa na prévia), o
@@ -315,24 +341,26 @@ export function planejarPreventivasMes({
 
   for (const pd of novos) {
     const regiao = pd.c.regiao ?? '';
-    // Técnico menos carregado no mês.
-    const t = [...tecnicos].sort((a, b) => cargaTotal(a) - cargaTotal(b))[0];
+    // Técnico menos carregado no mês (entre os que atendem a região, quando há).
+    const t = [...tecnicos].sort((a, b) => faixaRegiao(a, regiao) - faixaRegiao(b, regiao) || cargaTotal(a) - cargaTotal(b))[0];
     if (pd.f === 1 && regiao) {
       // Mensal com região: o técnico/dia (com vaga) que já tem visita dessa
       // região; sem isso, dia sem região (o mais vazio, depois o mais cedo,
       // com o técnico menos carregado); só por último mistura.
-      let melhor: { t: string; d: string; nota: number; cg: number; total: number } | null = null;
+      let melhor: { t: string; d: string; faixa: number; nota: number; cg: number; total: number } | null = null;
       for (const tec of tecnicos) {
         for (const d of dias) {
-          if (!temVaga(tec, d)) continue;
-          const c = { t: tec, d, nota: afinidade(tec, d, regiao), cg: carga.get(chave(tec, d)) ?? 0, total: cargaTotal(tec) };
+          if (!temVaga(tec, d, regiao)) continue;
+          const c = { t: tec, d, faixa: faixaRegiao(tec, regiao) + (mistura(tec, d, regiao) ? 3 : 0), nota: afinidade(tec, d, regiao), cg: carga.get(chave(tec, d)) ?? 0, total: cargaTotal(tec) };
           const melhorQue =
             !melhor ||
-            c.nota < melhor.nota ||
-            (c.nota === melhor.nota &&
-              (c.nota === 0
-                ? c.total < melhor.total
-                : c.cg < melhor.cg || (c.cg === melhor.cg && c.total < melhor.total)));
+            c.faixa < melhor.faixa ||
+            (c.faixa === melhor.faixa &&
+              (c.nota < melhor.nota ||
+                (c.nota === melhor.nota &&
+                  (c.nota === 0
+                    ? c.total < melhor.total
+                    : c.cg < melhor.cg || (c.cg === melhor.cg && c.total < melhor.total)))));
           if (melhorQue) melhor = c;
         }
       }

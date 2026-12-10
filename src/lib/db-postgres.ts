@@ -206,6 +206,8 @@ async function runSchemaMigration(): Promise<void> {
     ALTER TABLE usuario ADD COLUMN IF NOT EXISTS especialidade TEXT CHECK (especialidade IN ('corretiva', 'preventiva'));
     ALTER TABLE usuario ADD COLUMN IF NOT EXISTS telegram_chat_id TEXT;
     ALTER TABLE usuario ADD COLUMN IF NOT EXISTS de_plantao BOOLEAN NOT NULL DEFAULT false;
+    -- Regiões de atuação do técnico (Sugerir por região). Vazio = atende qualquer região.
+    ALTER TABLE usuario ADD COLUMN IF NOT EXISTS regioes_atuacao TEXT[] NOT NULL DEFAULT '{}';
     -- Papel Secretária (19/11): o CHECK antigo só aceita admin/tecnico/sindico.
     -- Não depende do nome do constraint (varia conforme o banco foi criado):
     -- se nenhum CHECK de papel já cita 'secretaria', derruba todo CHECK que
@@ -233,10 +235,16 @@ async function runSchemaMigration(): Promise<void> {
     ALTER TABLE equipamento ADD COLUMN IF NOT EXISTS categoria TEXT;
     ALTER TABLE equipamento ADD COLUMN IF NOT EXISTS identificacao TEXT;
     ALTER TABLE equipamento ADD COLUMN IF NOT EXISTS foto_url TEXT;
+    -- Cadastro de equipamento reenviado pela fila offline não duplica (client_id por condomínio).
+    ALTER TABLE equipamento ADD COLUMN IF NOT EXISTS client_id TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_equipamento_client_id ON equipamento(condominio_id, client_id) WHERE client_id IS NOT NULL;
     -- Fila de envio offline (16/11): o reenvio de uma foto traz o mesmo
     -- client_id, e a rota devolve a já gravada em vez de duplicar.
     ALTER TABLE foto ADD COLUMN IF NOT EXISTS client_id TEXT;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_foto_client_id ON foto(client_id) WHERE client_id IS NOT NULL;
+    -- Item de checklist acrescentado sem sinal (fila offline): reenvio não duplica.
+    ALTER TABLE checklist_item ADD COLUMN IF NOT EXISTS client_id TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_checklist_client_id ON checklist_item(os_id, client_id) WHERE client_id IS NOT NULL;
     -- Foto por equipamento na preventiva (16/11) e corretiva aberta de dentro
     -- da preventiva (16/11). Só colunas novas, nulas nas linhas antigas.
     ALTER TABLE foto ADD COLUMN IF NOT EXISTS equipamento_id UUID REFERENCES equipamento(id) ON DELETE SET NULL;
@@ -400,6 +408,7 @@ async function runSchemaMigration(): Promise<void> {
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_origem TEXT;
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_em TIMESTAMPTZ;
+    ALTER TABLE condominio ADD COLUMN IF NOT EXISTS como_chegar TEXT;
     -- Monitor de erros (30/11): um registro por assinatura do erro; repetir só soma ocorrências.
     CREATE TABLE IF NOT EXISTS erro_sistema (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -563,9 +572,9 @@ export const pgBackend: DbBackend = {
   },
   async insertEquipamento(e) {
     await q(
-      'INSERT INTO equipamento (id, condominio_id, tipo, categoria, identificacao, modelo, potencia_hp, foto_url, cadastrado_em) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      'INSERT INTO equipamento (id, condominio_id, tipo, categoria, identificacao, modelo, potencia_hp, foto_url, cadastrado_em, client_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
       [e.id, e.condominio_id, e.tipo, e.categoria ?? null, e.identificacao ?? null, e.modelo ?? null, e.potencia_hp ?? null,
-       e.foto_url ?? null, e.cadastrado_em]
+       e.foto_url ?? null, e.cadastrado_em, e.client_id ?? null]
     );
   },
   async getEquipamentoById(id) {
@@ -639,13 +648,13 @@ export const pgBackend: DbBackend = {
   },
   async insertUser(u) {
     await q(
-      'INSERT INTO usuario (id, nome, login, papel, condominio_id, senha_hash, ativo, criado_em, especialidade, telegram_chat_id, de_plantao) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+      'INSERT INTO usuario (id, nome, login, papel, condominio_id, senha_hash, ativo, criado_em, especialidade, telegram_chat_id, de_plantao, regioes_atuacao) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)',
       [u.id, u.nome, u.login, u.papel, u.condominio_id ?? null, u.senha_hash, u.ativo, u.criado_em,
-       u.especialidade ?? null, u.telegram_chat_id ?? null, u.de_plantao ?? false]
+       u.especialidade ?? null, u.telegram_chat_id ?? null, u.de_plantao ?? false, u.regioes_atuacao ?? []]
     );
   },
   async updateUser(id, updates) {
-    const allowed = ['nome', 'login', 'papel', 'condominio_id', 'senha_hash', 'ativo', 'especialidade', 'telegram_chat_id', 'de_plantao'];
+    const allowed = ['nome', 'login', 'papel', 'condominio_id', 'senha_hash', 'ativo', 'especialidade', 'telegram_chat_id', 'de_plantao', 'regioes_atuacao'];
     const { sets, vals } = buildSet(allowed, updates);
     if (sets.length === 0) return this.getUserById(id);
     vals.push(id);
@@ -794,8 +803,8 @@ export const pgBackend: DbBackend = {
   },
   async insertChecklistItem(item) {
     await q(
-      'INSERT INTO checklist_item (id, os_id, equipamento_id, descricao, obrigatorio, concluido, concluido_em) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-      [item.id, item.os_id, item.equipamento_id ?? null, item.descricao, item.obrigatorio, item.concluido, item.concluido_em ?? null]
+      'INSERT INTO checklist_item (id, os_id, equipamento_id, descricao, obrigatorio, concluido, concluido_em, client_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [item.id, item.os_id, item.equipamento_id ?? null, item.descricao, item.obrigatorio, item.concluido, item.concluido_em ?? null, item.client_id ?? null]
     );
   },
   async updateChecklistItem(id, updates) {
@@ -1088,7 +1097,7 @@ function posicaoDaLinha(r: Record<string, unknown>): OsPosicao {
 // NUMERIC volta do pg como string — potencia_hp é número no resto do app.
 function equipamentoDaLinha(row: Record<string, unknown>): Equipamento {
   const e = row as unknown as Equipamento;
-  return { ...e, potencia_hp: row.potencia_hp == null ? undefined : Number(row.potencia_hp) };
+  return { ...e, potencia_hp: row.potencia_hp == null ? undefined : Number(row.potencia_hp), client_id: row.client_id == null ? undefined : String(row.client_id) };
 }
 
 function buildSet(allowed: string[], updates: Record<string, unknown>) {

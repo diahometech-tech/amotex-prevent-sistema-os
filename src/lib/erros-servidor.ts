@@ -6,6 +6,8 @@
 // Nada aqui pode lançar nem atrapalhar o log original: monitorar não pode
 // derrubar o que está sendo monitorado.
 
+import { ehRuidoDeConexao } from './erros-ruido';
+
 export type RegistrarErro = (e: { mensagem: string; detalhe?: string; rota?: string }) => Promise<unknown>;
 
 // Prefixos das mensagens do próprio app (ver `grep -rn console.error src`).
@@ -32,6 +34,9 @@ function lerArgumentos(args: unknown[]): { mensagem: string; detalhe?: string } 
   const texto = resto.find((a) => typeof a === 'string' || typeof a === 'number');
   const complemento = erro ? erro.message : texto !== undefined ? String(texto) : '';
   const base = primeiro.trimEnd().replace(/:$/, '');
+  const codigo = (erro as (Error & { code?: unknown }) | undefined)?.code;
+  // Celular que perdeu o sinal no meio do envio: não é erro do Sistema.
+  if (ehRuidoDeConexao(`${base} ${complemento}`, erro?.stack, typeof codigo === 'string' ? codigo : undefined)) return null;
   return {
     mensagem: complemento ? `${base}: ${complemento}` : base,
     ...(erro?.stack ? { detalhe: erro.stack } : {}),
@@ -70,6 +75,8 @@ export function instalarCapturaConsole(registrar: RegistrarErro = registrarPadra
 export function registrarErroServidor({ erro, rota }: { erro: unknown; rota?: string }): void {
   try {
     const e = erro instanceof Error ? erro : new Error(typeof erro === 'string' ? erro : 'Erro desconhecido');
+    const codigo = (e as Error & { code?: unknown }).code;
+    if (ehRuidoDeConexao(e.message || e.name, e.stack, typeof codigo === 'string' ? codigo : undefined)) return;
     registrarPadrao({
       mensagem: e.message || e.name,
       ...(e.stack ? { detalhe: e.stack } : {}),

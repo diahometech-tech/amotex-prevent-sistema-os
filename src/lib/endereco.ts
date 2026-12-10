@@ -6,8 +6,19 @@
 // pra quem abre o portão. Antes, cada tela montava (ou ignorava) o endereço do
 // seu jeito, e o cadastro tem rua, bairro, cidade/UF e CEP em campos separados.
 import type { Contato, Condominio, OS } from './db';
+import { coordenadaValida } from './rastreio';
 
 type EnderecoFonte = Pick<Partial<Condominio>, 'endereco' | 'bairro' | 'cidade' | 'uf' | 'cep'>;
+
+type Coordenadas = Pick<Partial<Condominio>, 'lat' | 'lng'>;
+
+// Coordenadas do cadastro (ou nulas). O pg pode devolver NUMERIC como string.
+function coordenadasDe(c: Coordenadas | null | undefined): { lat: number; lng: number } | null {
+  if (!c || c.lat == null || c.lng == null) return null;
+  const lat = Number(c.lat);
+  const lng = Number(c.lng);
+  return coordenadaValida(lat, lng) ? { lat, lng } : null;
+}
 
 function limpo(s: string | null | undefined): string {
   return (s ?? '').trim();
@@ -33,8 +44,12 @@ export function enderecoCurto(c: EnderecoFonte | null | undefined): string {
 // Link de busca do Google Maps (abre o app no celular). Sem endereço nem
 // cidade não há o que buscar com segurança (só o nome do condomínio acharia
 // o lugar errado): devolve null e a tela esconde o botão.
-export function linkMapa(c: (EnderecoFonte & { nome?: string }) | null | undefined): string | null {
+// Com lat/lng cadastrados, abre a rota até o ponto (o texto do endereço às
+// vezes leva à portaria errada); sem eles, busca pelo texto.
+export function linkMapa(c: (EnderecoFonte & Coordenadas & { nome?: string }) | null | undefined): string | null {
   if (!c) return null;
+  const pt = coordenadasDe(c);
+  if (pt) return `https://www.google.com/maps/dir/?api=1&destination=${pt.lat},${pt.lng}`;
   if (!limpo(c.endereco) && !limpo(c.cidade)) return null;
   const consulta = enderecoCompleto(c) || limpo(c.nome);
   if (!consulta) return null;
@@ -43,8 +58,10 @@ export function linkMapa(c: (EnderecoFonte & { nome?: string }) | null | undefin
 
 // Mesmo endereço no Waze (pedido dos técnicos em 19/11: cada um usa o app de
 // rota que prefere). `navigate=yes` já abre a rota em vez de só o ponto.
-export function linkWaze(c: (EnderecoFonte & { nome?: string }) | null | undefined): string | null {
+export function linkWaze(c: (EnderecoFonte & Coordenadas & { nome?: string }) | null | undefined): string | null {
   if (!c) return null;
+  const pt = coordenadasDe(c);
+  if (pt) return `https://waze.com/ul?ll=${pt.lat},${pt.lng}&navigate=yes`;
   if (!limpo(c.endereco) && !limpo(c.cidade)) return null;
   const consulta = enderecoCompleto(c) || limpo(c.nome);
   if (!consulta) return null;

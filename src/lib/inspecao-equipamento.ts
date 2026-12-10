@@ -4,6 +4,7 @@
 // criação da OS e quando um equipamento novo entra nas OS abertas. OS já
 // criadas não mudam. Servidor (lê o banco).
 import { Database, type OS } from './db';
+import { INSPECAO_OBRIGATORIA_PADRAO } from './item-equipamento';
 
 export type InspecaoObrigatoria = Record<OS['tipo'], boolean>;
 
@@ -13,7 +14,7 @@ export const CHAVE_INSPECAO: Record<OS['tipo'], string> = {
 };
 
 // Preventiva: a vistoria é o serviço. Corretiva: o foco é o defeito chamado.
-export const INSPECAO_PADRAO: InspecaoObrigatoria = { preventiva: true, corretiva: false };
+export const INSPECAO_PADRAO: InspecaoObrigatoria = INSPECAO_OBRIGATORIA_PADRAO;
 
 /** 'true'/'false' (como fica no banco) ou booleano; qualquer outra coisa = undefined. */
 export function normalizarBooleano(valor: unknown): boolean | undefined {

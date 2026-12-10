@@ -6,6 +6,7 @@
 import { Database, type ChecklistItem, type Equipamento, type OS } from './db';
 import { CHECKLIST_PADRAO } from './checklist-padrao';
 import { lerInspecaoObrigatoria } from './inspecao-equipamento';
+import { descricaoInspecao } from './item-equipamento';
 
 export async function criarChecklistInicial(os: Pick<OS, 'id' | 'tipo' | 'condominio_id'>): Promise<void> {
   for (const item of CHECKLIST_PADRAO[os.tipo]) {
@@ -27,13 +28,12 @@ export function itemDeEquipamento(
   // Configuração do gestor por tipo de OS (src/lib/inspecao-equipamento.ts).
   obrigatoria: boolean
 ): Pick<ChecklistItem, 'os_id' | 'equipamento_id' | 'descricao' | 'obrigatorio'> {
-  const detalhe = [eq.identificacao, eq.modelo].filter(Boolean).join(' · ');
   return {
     os_id: os.id,
     equipamento_id: eq.id,
     // Identificação primeiro: com várias bombas iguais no prédio, é ela que
     // diz ao técnico qual é qual.
-    descricao: `Inspecionar ${eq.tipo}${detalhe ? ` (${detalhe})` : ''}`,
+    descricao: descricaoInspecao(eq),
     // Padrão: obrigatória na preventiva, opcional na corretiva (o foco é o
     // defeito chamado). O gestor muda isso por tipo de OS.
     obrigatorio: obrigatoria,

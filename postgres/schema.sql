@@ -199,11 +199,20 @@ CREATE INDEX IF NOT EXISTS idx_os_data_programada ON os(data_programada);
 CREATE INDEX IF NOT EXISTS idx_checklist_os ON checklist_item(os_id);
 CREATE INDEX IF NOT EXISTS idx_foto_os ON foto(os_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_foto_client_id ON foto(client_id) WHERE client_id IS NOT NULL;
+-- Cadastro de equipamento reenviado pela fila offline não duplica.
+ALTER TABLE equipamento ADD COLUMN IF NOT EXISTS client_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_equipamento_client_id ON equipamento(condominio_id, client_id) WHERE client_id IS NOT NULL;
+-- Item de checklist acrescentado sem sinal (fila offline): reenvio não duplica.
+ALTER TABLE checklist_item ADD COLUMN IF NOT EXISTS client_id TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_checklist_client_id ON checklist_item(os_id, client_id) WHERE client_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_os_origem ON os(os_origem_id);
 CREATE INDEX IF NOT EXISTS idx_escalonamento_alerta ON escalonamento(alerta_id);
 
 -- Região do condomínio (22/11): agrupa o planejamento e a rota do dia. Opcional.
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS regiao TEXT;
+
+-- Regiões de atuação do técnico (Sugerir por região). Vazio = atende qualquer região.
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS regioes_atuacao TEXT[] NOT NULL DEFAULT '{}';
 
 -- Escala de plantão (22/11): uma linha = alguém de plantão no intervalo.
 -- Pode haver mais de uma pessoa no mesmo intervalo.
@@ -240,6 +249,9 @@ ALTER TABLE condominio ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_origem TEXT;
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_em TIMESTAMPTZ;
+
+-- Como chegar (texto livre, até 500): editado também pelo técnico.
+ALTER TABLE condominio ADD COLUMN IF NOT EXISTS como_chegar TEXT;
 
 -- Monitor de erros (30/11): erros do servidor e das telas, um registro por
 -- assinatura (origem + rota sem ids + mensagem sem números). Repetir o erro só

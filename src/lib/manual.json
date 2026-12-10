@@ -1,5 +1,5 @@
 {
-  "atualizado": "2026-11-25",
+  "atualizado": "2026-12-10",
   "papeis": [
     {
       "papel": "admin",
@@ -48,7 +48,8 @@
             "Na corretiva, descreva o problema relatado (obrigatório) e informe quem chamou e o telefone. Toda corretiva é urgente: o técnico tem até 3h para chegar.",
             "Escolha a data da visita (define em que dia a OS aparece na rota) e, se já souber, o técnico responsável.",
             "Clique em Criar OS. Na corretiva, os técnicos e gestores recebem o aviso no Telegram e, quem ligou os avisos no app, também na barra de notificações do celular.",
-            "Se aparecer Aviso NÃO enviado, ninguém foi avisado (nem pelo Telegram, nem pelo app): ligue para o técnico."
+            "Se aparecer Aviso NÃO enviado, ninguém foi avisado (nem pelo Telegram, nem pelo app): ligue para o técnico.",
+            "Corretiva urgente: o aviso no app do técnico é mais forte (notificação que não some, vibração longa e, com o app aberto, tela vermelha com som até ele tocar em Ver OS ou Ciente). O navegador não toca com o celular no silencioso. Peça aos técnicos de Android para deixar a notificação do app com som e prioridade alta nas configurações do celular."
           ]
         },
         {
@@ -72,13 +73,17 @@
         {
           "titulo": "Rotas e planejamento de preventivas",
           "passos": [
-            "Em Rotas você vê as visitas do dia, agrupadas por condomínio e ordenadas por região e CEP (a região aparece em cada parada; condomínio sem região vem por último; corretiva urgente sobe para o topo). Use as setas para mudar o dia e Hoje para voltar.",
+            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: a rota começa pelo condomínio mais perto da base da Amotex (Av. Washington Luís, 4832) e depois sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
             "Filtre por técnico para ver a rota de cada um.",
             "Filtre por região para ver só a zona que interessa (Centro, Zona Norte, Zona Sul, Zona Leste, Zona Oeste, Grande SP, Outra ou Sem região).",
+            "Totais e aviso de rota espalhada: no alto da lista aparecem os totais do dia por região e por técnico. Se o dia de um técnico mistura regiões distantes (por exemplo, Zona Sul e Zona Norte) ou tem uma visita a mais de 15 km da seguinte, aparece uma faixa amarela \"Rota espalhada: ...\". O mesmo aviso aparece ao trocar o técnico ou o dia dentro de uma OS. É só aviso: não bloqueia nada, e você decide se mantém.",
             "Para montar o mês, clique em Planejar preventivas do mês, escolha o mês e clique em Ver prévia.",
             "Confira a distribuição por dia e por técnico. Só então clique em Criar OS preventivas.",
             "Rodar de novo no mesmo mês não duplica: quem já tem preventiva no mês fica de fora.",
             "O planejamento agrupa por região: quem já fez preventiva antes volta no mesmo dia do mês; os novos vão para o dia e o técnico que já têm visita da mesma região, sem misturar regiões no mesmo dia quando dá. Na prévia aparece a região de cada visita. A reorganização das sobras também mantém a fila do dia agrupada por região.",
+            "Sugerir por região: em Rotas, clique em Sugerir por região, escolha o período (Só hoje, Esta semana, Próxima semana ou as datas) e clique em Ver sugestão. O sistema propõe técnico e dia para cada preventiva: cada condomínio vai para um técnico que atende a região dele, sem passar da meta por técnico/dia e sem juntar regiões distantes (como Zona Sul e Zona Norte) no mesmo dia do mesmo técnico, quando há outra saída. Por padrão só entram as preventivas sem técnico; marque Refazer também as visitas que já têm técnico para incluir as outras. Corretivas não entram: elas são urgentes e o técnico assume pelo aviso.",
+            "Confira a lista: cada visita mostra o condomínio, a região, o dia e o técnico sugerido. Para trocar, escolha outro técnico na própria linha; os totais e os avisos de rota espalhada se atualizam na hora. Nada é gravado até você clicar em Confirmar. Depois, cada mudança fica no histórico da OS como Redistribuída por região.",
+            "Regiões de cada técnico: na janela Sugerir por região, abra Regiões de cada técnico e marque onde cada um atua (por exemplo, Zona Sul e Centro). Sem nenhuma marcada, o técnico atende qualquer região. Salvou? Toque em Ver sugestão de novo para refazer a proposta. O planejamento do mês também passa a preferir o técnico que atende a região do condomínio.",
             "Técnico só de Corretiva não entra no planejamento de preventivas.",
             "Meta por técnico/dia: em Rotas, o campo Meta por técnico/dia (padrão 5) define quantas preventivas cada técnico faz por dia, de segunda a sexta. Altere o número e clique em Salvar meta; vale para os próximos planejamentos e reorganizações.",
             "Planejar preventivas aos sábados: ao lado da meta, o interruptor liga o sábado como dia de preventiva (padrão desligado; domingo nunca entra). Vale para o planejamento do mês, para a reorganização das sobras e para o próximo dia útil. A mudança salva na hora.",
@@ -92,6 +97,7 @@
         {
           "titulo": "Condomínios",
           "passos": [
+            "Para achar um condomínio, use o campo com a lupa no alto da lista: ele busca por nome, endereço, bairro, cidade e região, sem diferenciar acento nem maiúscula. O mesmo campo de busca existe ao escolher o condomínio numa nova OS e no cadastro de usuário síndico.",
             "Em Condomínios, clique em + Novo Condomínio. Digite o CNPJ e toque em Buscar: nome e endereço vêm da Receita.",
             "Preencha o contrato: valor mensal, dia de vencimento, início do contrato, índice de reajuste e preventivas por mês.",
             "No endereço, digite o CEP: o sistema sugere a Região (Centro, Zona Norte, Zona Sul, Zona Leste, Zona Oeste, Grande SP ou Outra). Você pode trocar. A região organiza a rota e o planejamento das preventivas.",
@@ -100,7 +106,9 @@
             "Em Acesso do síndico ao painel, clique em + Criar acesso. O sistema gera a senha e monta a mensagem pronta: clique em Copiar mensagem e envie ao síndico.",
             "Cliente que saiu: Editar e desmarque Contrato ativo (mantém o histórico). Apagar condomínio é só para cadastro de teste ou feito por engano e pede para digitar o nome.",
             "No cadastro, Monitoramento ativo mostra Ligado ou Desligado por escrito. Em condomínio novo ele começa Desligado; ligue só quando houver sensor funcionando.",
-            "O técnico pode cadastrar e corrigir contato (nome, papel e telefone) dos condomínios das OS dele, pelo bloco Contatos do condomínio da OS. Excluir contato e mudar a ordem de chamada continuam aqui com você e com a secretária. Os papéis agora incluem Gerente e Portaria."
+            "O técnico pode cadastrar e corrigir contato (nome, papel e telefone) dos condomínios das OS dele, pelo bloco Contatos do condomínio da OS. Excluir contato e mudar a ordem de chamada continuam aqui com você e com a secretária. Os papéis agora incluem Gerente e Portaria.",
+            "Como chegar: o quadro amarelo na página do condomínio (e no bloco Local da OS) guarda a dica de acesso, como entrada pela rua de trás ou portão cinza, até 500 letras. Gestor, secretária e técnicos podem editar; o técnico só consegue mudar esse campo. Com a localização no mapa preenchida, os botões Google Maps e Waze usam o ponto exato; sem ela, usam o endereço escrito.",
+            "Equipamentos: na aba Equipamentos, o botão Salvar e cadastrar outro mantém o formulário aberto com a mesma categoria e tipo, para cadastrar várias bombas iguais em sequência."
           ]
         },
         {
@@ -121,6 +129,7 @@
           "passos": [
             "Em Usuários, preencha Nome, Login, Senha inicial e Papel (Técnico, Síndico, Secretária ou Gestor).",
             "Para técnico, escolha a especialidade: Corretiva e preventiva, só Corretiva (urgências) ou só Preventiva (rota mensal).",
+            "Para técnico, marque também as Regiões de atuação (por exemplo, Zona Sul e Centro): é onde ele atende. Sem nenhuma marcada, atende qualquer região. Elas orientam Rotas › Sugerir por região e o planejamento do mês, para não misturar zonas distantes no mesmo dia do mesmo técnico.",
             "Informe o ID do Telegram para a pessoa receber os avisos de corretiva. O selo APP, ao lado do selo do Telegram, mostra quem ligou os avisos no app do celular; quem tem um dos dois recebe o aviso.",
             "Para a secretária, escolha o papel Secretária. Informe o ID do Telegram dela para receber os avisos de corretiva junto com os gestores.",
             "Clique em + Criar acesso e passe o login e a senha para a pessoa.",
@@ -215,6 +224,10 @@
         {
           "pergunta": "Aparece o técnico no mapa, mas sem Chega em ~X min.",
           "resposta": "O condomínio ainda não tem localização no mapa. Em Condomínios, toque em Editar e preencha Localização no mapa."
+        },
+        {
+          "pergunta": "A sugestão por região mandou um condomínio para o técnico errado.",
+          "resposta": "Na própria janela Sugerir por região, troque o técnico na linha do condomínio antes de confirmar. Se o erro vier da região, confira o cadastro do condomínio (campo Região) e as Regiões de cada técnico, e toque em Ver sugestão de novo. Depois de confirmado, mude o técnico dentro da OS: a faixa amarela avisa se o dia dele ficou espalhado."
         }
       ]
     },
@@ -285,13 +298,17 @@
         {
           "titulo": "Rotas do dia e preventivas do mês",
           "passos": [
-            "Em Rotas você vê as visitas do dia, agrupadas por condomínio e ordenadas por região e CEP (a região aparece em cada parada; condomínio sem região vem por último; corretiva urgente sobe para o topo). Use as setas para mudar o dia e Hoje para voltar.",
+            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: a rota começa pelo condomínio mais perto da base da Amotex (Av. Washington Luís, 4832) e depois sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
             "Escolha um técnico no filtro para ver a rota dele.",
             "Escolha uma região no filtro para ver só a zona que interessa.",
+            "Totais e aviso de rota espalhada: no alto da lista aparecem os totais do dia por região e por técnico. Se o dia de um técnico mistura regiões distantes (por exemplo, Zona Sul e Zona Norte) ou tem uma visita a mais de 15 km da seguinte, aparece uma faixa amarela \"Rota espalhada: ...\". O mesmo aviso aparece ao trocar o técnico ou o dia dentro de uma OS. É só aviso: não bloqueia nada, e você decide se mantém.",
             "Para montar o mês, clique em Planejar preventivas do mês, escolha o mês e clique em Ver prévia.",
             "Confira a distribuição por dia e por técnico. Só então clique em Criar OS preventivas.",
             "Rodar de novo no mesmo mês não duplica: quem já tem preventiva no mês fica de fora.",
             "O planejamento agrupa por região: os condomínios novos vão para o dia e o técnico que já têm visita da mesma região, sem misturar regiões no mesmo dia quando dá.",
+            "Sugerir por região: em Rotas, clique em Sugerir por região, escolha o período (Só hoje, Esta semana, Próxima semana ou as datas) e clique em Ver sugestão. O sistema propõe técnico e dia para cada preventiva: cada condomínio vai para um técnico que atende a região dele, sem passar da meta por técnico/dia e sem juntar regiões distantes (como Zona Sul e Zona Norte) no mesmo dia do mesmo técnico, quando há outra saída. Por padrão só entram as preventivas sem técnico; marque Refazer também as visitas que já têm técnico para incluir as outras. Corretivas não entram: elas são urgentes e o técnico assume pelo aviso.",
+            "Confira a lista: cada visita mostra o condomínio, a região, o dia e o técnico sugerido. Para trocar, escolha outro técnico na própria linha; os totais e os avisos de rota espalhada se atualizam na hora. Nada é gravado até você clicar em Confirmar. Depois, cada mudança fica no histórico da OS como Redistribuída por região.",
+            "Regiões de cada técnico: na janela Sugerir por região, abra Regiões de cada técnico e marque onde cada um atua (por exemplo, Zona Sul e Centro). Sem nenhuma marcada, o técnico atende qualquer região. Salvou? Toque em Ver sugestão de novo para refazer a proposta. O planejamento do mês também passa a preferir o técnico que atende a região do condomínio.",
             "Você não marca visita como feita. Isso é do técnico, quando chega ao condomínio.",
             "Meta por técnico/dia: em Rotas, o campo Meta por técnico/dia (padrão 5) define quantas preventivas cada técnico faz por dia, de segunda a sexta. Altere o número e clique em Salvar meta; vale para os próximos planejamentos e reorganizações.",
             "Planejar preventivas aos sábados: ao lado da meta, o interruptor liga o sábado como dia de preventiva (padrão desligado; domingo nunca entra). Vale para o planejamento do mês, para a reorganização das sobras e para o próximo dia útil. A mudança salva na hora.",
@@ -314,10 +331,11 @@
         {
           "titulo": "Condomínios",
           "passos": [
-            "Em Condomínios, clique no condomínio para ver endereço, contatos e equipamentos.",
+            "Em Condomínios, use o campo com a lupa para buscar por nome, rua, bairro, cidade ou região (sem se preocupar com acento ou maiúscula). Clique no condomínio para ver endereço, contatos e equipamentos.",
             "Em Contatos, use o botão de novo contato ou Editar para atualizar nome, telefone e nível de escalonamento.",
             "O contrato (valor, vencimento, reajuste) aparece só para leitura. Mudanças no contrato são com o gestor.",
-            "Cadastrar, editar, apagar condomínio e criar acesso de síndico também são com o gestor."
+            "Cadastrar, editar, apagar condomínio e criar acesso de síndico também são com o gestor.",
+            "Na página do condomínio e no bloco Local da OS, o quadro Como chegar traz a dica de acesso (por onde entrar, qual portão). Você e os técnicos podem tocar em Editar para escrever ou corrigir. É o único campo do cadastro que o técnico altera."
           ]
         },
         {
@@ -421,6 +439,14 @@
           ]
         },
         {
+          "titulo": "Buscar um condomínio",
+          "passos": [
+            "Em Condomínios, use o campo com a lupa no alto da lista. Digite parte do nome, da rua, do bairro, da cidade ou da região. Não precisa se preocupar com acento nem com letra maiúscula: \"sao jose\" acha \"São José\".",
+            "A lista vai diminuindo enquanto você digita. Se nada aparecer, o sistema avisa: Nenhum condomínio encontrado para o que você digitou. Apague o texto para ver todos de novo.",
+            "Ao abrir uma nova OS, o campo Condomínio também tem busca: digite o nome e toque no condomínio na lista que aparece."
+          ]
+        },
+        {
           "titulo": "Assumir uma OS",
           "passos": [
             "Abra a OS e toque em Assumir esta OS. A OS passa a ser sua: é só nela que você registra chegada, checklist, fotos, assinaturas e finaliza.",
@@ -434,7 +460,8 @@
           "titulo": "Minha rota do dia",
           "passos": [
             "Abra Rotas no menu. A tela mostra só as suas visitas, sob o título Minha rota.",
-            "As paradas vêm ordenadas por região e CEP, com a região escrita em cada condomínio, para você fazer o que fica perto em sequência. Corretiva urgente sobe para o topo.",
+            "As paradas vêm numeradas na ordem de proximidade (a primeira é a mais perto da base da Amotex, na Av. Washington Luís, 4832, e cada uma depois é a mais perto da anterior), com a região escrita e uma cor ao lado do condomínio, para você fazer o que fica perto em sequência. Se o condomínio ainda não tem localização no mapa, a ordem segue a região e o CEP. Corretiva urgente sobe para o topo.",
+            "Se o seu dia mistura regiões distantes (por exemplo, Zona Sul e Zona Norte), aparece uma faixa amarela \"Rota espalhada\". É só um aviso para o gestor reorganizar; você segue a rota normalmente.",
             "Use as setas para ver os próximos dias.",
             "Ao chegar no condomínio, clique em Cheguei no local (na rota ou dentro da OS). Fica registrado \"Chegou às\" com a hora. Sem sinal, a chegada fica guardada no aparelho com a hora do toque e sobe sozinha quando a internet voltar.",
             "No alto da rota aparece quantas visitas você já fez no dia, por exemplo 3 de 5 feitas hoje.",
@@ -447,6 +474,9 @@
           "passos": [
             "O endereço aparece na lista de OS, na Rota do dia e no bloco Local, no alto da OS.",
             "Toque em Google Maps ou em Waze para traçar o caminho no app que você usa.",
+            "No bloco Local da OS e na página do condomínio, o quadro amarelo Como chegar traz a dica de quem já foi: por onde entrar, cor do portão, se o GPS leva para a portaria errada.",
+            "Se o condomínio tiver a localização no mapa cadastrada, os botões Google Maps e Waze levam direto ao ponto exato. Sem localização, eles buscam pelo endereço escrito.",
+            "Descobriu um caminho melhor ou um erro do GPS? Toque em Editar (ou Adicionar, se ainda estiver vazio), escreva a dica em poucas palavras e toque em Salvar. Você só altera o Como chegar; o resto do cadastro continua com o gestor.",
             "Toque em Ligar para chamar o zelador (ou quem chamou, ou o responsável) sem digitar o número.",
             "Se aparecer Endereço não cadastrado, peça ao gestor para completar em Condomínios.",
             "Ao sair para o atendimento, toque em Estou a caminho. O condomínio vê no Painel que você está indo (com seu nome e a hora) e acompanha você no mapa. Só a OS que é sua tem esse botão.",
@@ -477,14 +507,17 @@
           "passos": [
             "Se o condomínio ainda não tem equipamentos, a aba Checklist avisa no topo. Cadastre antes de começar o serviço. Toque em Cadastrar equipamento.",
             "Escolha a categoria e o tipo. Informe onde fica e tire a foto pela câmera. Só categoria e tipo são obrigatórios.",
-            "Toque em Salvar e cadastrar outro para seguir para o próximo equipamento, ou em Salvar para terminar.",
-            "Cada equipamento cadastrado vira na hora um item Inspecionar no checklist da OS. Esqueceu um? Use + Cadastrar outro equipamento no fim da lista."
+            "Toque em Salvar e cadastrar outro para seguir para o próximo equipamento, ou em Salvar para terminar. Depois de Salvar e cadastrar outro, aparece Equipamento salvo. Cadastre o próximo. e o formulário continua aberto, já com a mesma categoria e o mesmo tipo: troque só o que for diferente (por exemplo, a identificação Bomba 2).",
+            "Cada equipamento cadastrado vira na hora um item Inspecionar no checklist da OS. Esqueceu um? Use + Cadastrar outro equipamento no fim da lista.",
+            "Também dá para cadastrar sem estar numa OS: abra o condomínio em Condomínios, vá na aba Equipamentos e toque em Novo equipamento. Lá também existe Salvar e cadastrar outro, útil quando o condomínio tem duas bombas de recalque iguais."
           ]
         },
         {
           "titulo": "Corretiva urgente",
           "passos": [
             "Você recebe o aviso de corretiva no Telegram e, se ligou os avisos no app, também na barra de notificações do celular. O aviso traz o condomínio, o problema e o horário limite de chegada. Ele diz por que chegou a você: \"Horário comercial\" (todos os técnicos recebem; quem estiver mais perto assume), \"Plantão\" (você está de plantão) ou \"Atribuída a você\" (o escritório passou a OS para você). Ao tocar na notificação, a OS abre direto.",
+            "O aviso de corretiva é mais forte que os outros: a notificação fica na tela do celular até você tocar (não some sozinha), vibra bastante e traz o botão Abrir OS. Com o sistema aberto na tela, aparece um aviso vermelho em tela cheia com som repetido, até você tocar em Ver OS ou em Ciente. Se o som não tocar, toque em qualquer lugar da tela para liberar.",
+            "Atenção: o app não toca com o celular no silencioso e não faz o celular tocar como uma ligação. Para o aviso chamar a atenção mesmo com a tela apagada, no Android deixe a notificação do app com som e prioridade alta: abra as configurações do celular, toque em Apps, escolha o app Amotex (ou o Chrome), depois em Notificações, e ative o som e a opção de aparecer na tela (alta prioridade ou urgente). Mantenha também o celular fora do modo Não perturbe.",
             "Abra a OS em Ordens de Serviço e clique em Assumir esta OS. Assim os outros técnicos sabem que você vai.",
             "Ao sair, toque em Estou a caminho. Ao chegar, toque em Cheguei no local (e permita a localização). Isso registra a hora de chegada: o prazo é de 3h a partir da abertura.",
             "Para chegar, use Google Maps ou Waze e Ligar no bloco Local da OS.",
@@ -517,6 +550,18 @@
             "Aba Assinaturas: assine no quadro e toque em Confirmar assinatura. Para o condomínio, escreva o nome de quem vai assinar (documento é opcional), peça para a pessoa assinar no quadro e toque em Confirmar. O nome vem preenchido com o zelador cadastrado: se quem assinou foi outra pessoa, troque o nome. Errou? Toque em Corrigir nome. Sem o nome, a OS não finaliza.",
             "Precisa mudar o dia da visita? Ligue para o escritório. Só o gestor e a secretária reagendam.",
             "Na aba Histórico da OS você vê, em frases, quem fez o quê e quando. Em OS cancelada, o checklist não mostra pendência."
+          ]
+        },
+        {
+          "titulo": "Trabalhar sem sinal",
+          "passos": [
+            "Antes de sair, abra o Sistema com sinal (Wi-Fi ou 4G) pelo menos uma vez no celular e deixe a lista de OS carregar. Assim as suas OS de hoje e de amanhã ficam guardadas no aparelho. Se nunca abriu com sinal naquele celular, não há o que mostrar sem sinal.",
+            "Sem sinal, o Sistema abre normalmente e mostra o aviso amarelo \"Sem sinal — mostrando dados salvos às HH:MM\". Quando o sinal voltar, toque em Atualizar (ou espere: a tela se atualiza sozinha).",
+            "Sem sinal você pode: marcar e desmarcar itens do checklist, acrescentar item, cadastrar equipamento, tirar fotos, assinar, tocar em Estou a caminho, Cheguei no local e Finalizar OS.",
+            "O que foi feito sem sinal aparece na hora, com o selo cinza \"aguardando envio\". Na faixa amarela no topo aparece \"N envios aguardando sinal\"; toque nela para ver a lista. Quando o sinal voltar, tudo sobe sozinho, na ordem, e o selo some. Não precisa fazer de novo.",
+            "Finalizar OS sem sinal só libera se estiver tudo certo (checklist obrigatório, fotos e assinaturas). A OS fica como \"Finalizada — aguardando envio\" e é a última coisa a subir: o PDF e o aviso ao condomínio saem quando o sinal voltar. A hora da finalização é a hora em que você tocou.",
+            "Se o servidor não aceitar algo, aparece uma faixa vermelha com o motivo (por exemplo, \"OS já cancelada\" ou item obrigatório pendente). Leia, corrija e refaça; toque em Descartar para tirar o aviso. Uma finalização recusada volta a deixar a OS aberta para você finalizar de novo.",
+            "Não saia do Sistema (Sair) com envios aguardando: eles ficam no aparelho, mas só sobem depois que você entrar de novo com sinal. Abrir corretiva, assumir OS, trocar contatos e remover foto ainda precisam de sinal."
           ]
         },
         {

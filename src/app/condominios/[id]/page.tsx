@@ -17,6 +17,9 @@ import { ContratoCondominio } from '@/components/financeiro/ContratoCondominio';
 import { AcessoSindico } from '@/components/cadastro/AcessoSindico';
 import { ReservatorioForm } from '@/components/cadastro/ReservatorioForm';
 import { ContatoForm } from '@/components/cadastro/ContatoForm';
+import { ComoChegar } from '@/components/os/ComoChegar';
+import { BotoesMapa } from '@/components/os/LocalDoCondominio';
+import { linkMapa, linkWaze } from '@/lib/endereco';
 import { EquipamentoForm, type EquipamentoFormData } from '@/components/cadastro/EquipamentoForm';
 import { CATEGORIAS_EQUIPAMENTO, nomeCategoria } from '@/lib/catalogo-equipamentos';
 import {
@@ -24,6 +27,7 @@ import {
   podeEditarEnderecoCondominio,
   podeEditarContato,
   podeEditarEquipamento,
+  podeEditarComoChegar,
   podeVerContrato,
   podeVerModulo,
   podeVerReservatorios,
@@ -75,6 +79,7 @@ function CondominioDetailContent() {
   // Equipamento em edição (null = cadastro novo) — estado próprio porque o
   // formulário e a rota de salvar são outros.
   const [editingEquipamento, setEditingEquipamento] = useState<Equipamento | null>(null);
+  const [avisoEquipamento, setAvisoEquipamento] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -343,11 +348,13 @@ function CondominioDetailContent() {
     }
   };
 
-  const handleSaveEquipamento = async (data: EquipamentoFormData) => {
+  // Devolve true se salvou (o "Salvar e cadastrar outro" usa pra limpar o formulário).
+  const handleSaveEquipamento = async (data: EquipamentoFormData, manterAberto = false): Promise<boolean> => {
     const editando = editingEquipamento;
     try {
       setSubmitting(true);
       setSubmitError(null);
+      setAvisoEquipamento(null);
 
       const response = await fetch(editando ? `/api/equipamentos/${editando.id}` : `/api/condominios/${id}/equipamentos`, {
         method: editando ? 'PATCH' : 'POST',
@@ -359,7 +366,7 @@ function CondominioDetailContent() {
 
       if (!response.ok || result.error || !result.equipamento) {
         setSubmitError(result.error || 'Erro ao salvar equipamento');
-        return;
+        return false;
       }
 
       const salvo = result.equipamento;
@@ -373,10 +380,16 @@ function CondominioDetailContent() {
           },
         };
       });
-      setEditingType(null);
-      setEditingEquipamento(null);
+      if (manterAberto) {
+        setAvisoEquipamento('Equipamento salvo. Cadastre o próximo.');
+      } else {
+        setEditingType(null);
+        setEditingEquipamento(null);
+      }
+      return true;
     } catch {
       setSubmitError('Erro ao salvar equipamento');
+      return false;
     } finally {
       setSubmitting(false);
     }
@@ -498,6 +511,16 @@ function CondominioDetailContent() {
         </div>
       </div>
 
+      <div className="mb-6 flex flex-col gap-3">
+        <ComoChegar
+          condominioId={condominio.id}
+          texto={condominio.como_chegar}
+          podeEditar={podeEditarComoChegar(user.role)}
+          onSalvo={(novo) => setCondominio((c) => (c ? { ...c, como_chegar: novo } : c))}
+        />
+        {user.role !== 'sindico' && <BotoesMapa google={linkMapa(condominio)} waze={linkWaze(condominio)} />}
+      </div>
+
       {podeVerContrato(user.role) && (
         <ContratoCondominio condominio={condominio} somenteLeitura={!podeEditarCondominio(user.role)} />
       )}
@@ -575,11 +598,13 @@ function CondominioDetailContent() {
             setEditingType('equipamento');
             setEditingEquipamento(null);
             setSubmitError(null);
+            setAvisoEquipamento(null);
           }}
           onEditClick={(item) => {
             setEditingType('equipamento');
             setEditingEquipamento(item);
             setSubmitError(null);
+            setAvisoEquipamento(null);
           }}
           onDeleteClick={setEquipamentoParaRemover}
         />
@@ -760,13 +785,22 @@ function CondominioDetailContent() {
               {submitError}
             </div>
           )}
+          {avisoEquipamento && !submitError && (
+            <div className="mb-4 p-3 bg-amx-green/12 border border-amx-green/30 rounded text-amx-green text-xs font-semibold" role="status">
+              {avisoEquipamento}
+            </div>
+          )}
           <EquipamentoForm
             key={editingEquipamento?.id ?? 'novo'}
             inicial={editingEquipamento ?? undefined}
-            onSubmit={handleSaveEquipamento}
+            onSubmit={async (d) => {
+              await handleSaveEquipamento(d);
+            }}
+            onSalvarEOutro={editingEquipamento ? undefined : (d) => handleSaveEquipamento(d, true)}
             onCancel={() => {
               setEditingType(null);
               setSubmitError(null);
+              setAvisoEquipamento(null);
             }}
             busy={submitting}
           />

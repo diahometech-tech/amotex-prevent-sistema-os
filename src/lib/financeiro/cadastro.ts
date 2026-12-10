@@ -8,6 +8,7 @@ import { normalizarDataProgramada } from '../os-agenda';
 import { normalizarRegiao, REGIOES } from '../regioes';
 
 const INDICES: IndiceReajuste[] = ['igpm', 'ipca', 'inpc', 'fixo'];
+export const COMO_CHEGAR_MAX = 500;
 const EMAIL = /^[^\s@;,]+@[^\s@;,]+\.[^\s@;,]+$/;
 
 export type CadastroCondominio = Partial<
@@ -17,7 +18,7 @@ export type CadastroCondominio = Partial<
     | 'cnpj' | 'razao_social' | 'bairro' | 'cidade' | 'uf' | 'cep' | 'regiao'
     | 'responsavel_nome' | 'responsavel_telefone' | 'responsavel_email' | 'emails_cobranca'
     | 'valor_mensal_centavos' | 'dia_vencimento' | 'contrato_inicio' | 'reajuste_indice' | 'reajuste_percentual_fixo'
-    | 'preventivas_por_mes' | 'ativo' | 'observacoes'
+    | 'preventivas_por_mes' | 'ativo' | 'observacoes' | 'como_chegar'
   >
 >;
 
@@ -45,7 +46,10 @@ export function validarCadastro(body: Record<string, unknown>): { dados: Cadastr
     if (limpar(k)) { d[k] = null; return; }
     if (typeof body[k] === 'string') d[k] = (body[k] as string).trim();
   };
-  for (const k of ['nome', 'endereco', 'administradora', 'razao_social', 'bairro', 'cidade', 'responsavel_nome', 'observacoes']) texto(k);
+  for (const k of ['nome', 'endereco', 'administradora', 'razao_social', 'bairro', 'cidade', 'responsavel_nome', 'observacoes', 'como_chegar']) texto(k);
+  if (typeof d.como_chegar === 'string' && d.como_chegar.length > COMO_CHEGAR_MAX) {
+    return { dados: {}, erro: `"Como chegar" aceita até ${COMO_CHEGAR_MAX} letras (tem ${d.como_chegar.length}).` };
+  }
   if (d.nome === null) return { dados: {}, erro: 'O nome do condomínio não pode ficar vazio.' };
 
   if (body.cnpj !== undefined) {

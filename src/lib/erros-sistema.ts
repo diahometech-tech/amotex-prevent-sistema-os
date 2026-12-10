@@ -6,7 +6,7 @@ import type { ErroOrigem, ErroSistema } from './db';
 import { ROLE_LABELS } from './permissions';
 import { cortar, ORIGEM_LABEL } from './erros-ruido';
 
-export { ehRuidoDeTela, cortar, LIMITES_ERRO, ORIGEM_LABEL } from './erros-ruido';
+export { ehRuidoDeTela, ehRuidoDeConexao, cortar, LIMITES_ERRO, ORIGEM_LABEL } from './erros-ruido';
 
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 

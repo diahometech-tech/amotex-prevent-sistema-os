@@ -63,6 +63,9 @@ export interface Condominio {
   lng?: number;
   localizacao_origem?: 'chegada' | 'manual';
   localizacao_em?: string;
+  // Como chegar (texto livre, até 500): "entrada pela rua de trás, portão cinza".
+  // O técnico também edita (só este campo).
+  como_chegar?: string;
 }
 
 export type IndiceReajuste = 'igpm' | 'ipca' | 'inpc' | 'fixo';
@@ -74,7 +77,7 @@ export const CONDOMINIO_CAMPOS_CADASTRO = [
   'responsavel_nome', 'responsavel_telefone', 'responsavel_email', 'emails_cobranca',
   'valor_mensal_centavos', 'dia_vencimento', 'contrato_inicio', 'reajuste_indice', 'reajuste_percentual_fixo',
   'preventivas_por_mes', 'ativo', 'desativado_em', 'observacoes',
-  'lat', 'lng', 'localizacao_origem', 'localizacao_em',
+  'lat', 'lng', 'localizacao_origem', 'localizacao_em', 'como_chegar',
 ] as const;
 
 // Cobrança mensal de um condomínio (uma por competência).
@@ -215,6 +218,9 @@ export interface Equipamento {
   // Foto do equipamento (parque de máquinas), tirada na visita — em
   // uploads/equipamentos/<condominio_id>/, servida só a quem acessa o condomínio.
   foto_url?: string;
+  // Chave de reenvio (fila offline do celular): o mesmo client_id no mesmo
+  // condomínio devolve o equipamento já gravado em vez de criar outro.
+  client_id?: string;
   cadastrado_em: string;
 }
 
@@ -238,6 +244,10 @@ export interface User {
   // painel. Com alguém de plantão, o aviso de corretiva vai só pra ele (e pros
   // gestores); sem ninguém marcado, vai pra todos — ver src/lib/plantao.ts.
   de_plantao?: boolean;
+  // Só técnico: regiões em que ele atua (ex.: Zona Sul + Centro). Vazio/ausente =
+  // atende qualquer região. Usado por "Sugerir por região" e pelo planejamento
+  // mensal (src/lib/rotas-regiao.ts) para não misturar zonas distantes no dia.
+  regioes_atuacao?: string[];
   senha_hash: string;
   ativo: boolean;
   criado_em: string;
@@ -377,6 +387,9 @@ export interface ChecklistItem {
   obrigatorio: boolean;
   concluido: boolean;
   concluido_em?: string | null;
+  // Item que o técnico acrescentou SEM SINAL (fila offline): o reenvio traz o
+  // mesmo client_id e a rota devolve o item já gravado em vez de duplicar.
+  client_id?: string;
 }
 
 export interface Foto {
@@ -1325,6 +1338,7 @@ export class Database {
       modelo: data.modelo,
       potencia_hp: data.potencia_hp,
       foto_url: data.foto_url,
+      ...(data.client_id ? { client_id: data.client_id } : {}),
       cadastrado_em: new Date().toISOString(),
     };
     await backend().insertEquipamento(equipamento);
@@ -1352,6 +1366,7 @@ export class Database {
       especialidade: data.especialidade,
       telegram_chat_id: data.telegram_chat_id,
       de_plantao: data.de_plantao ?? false,
+      regioes_atuacao: data.regioes_atuacao ?? [],
       senha_hash: data.senha ? hashPassword(data.senha) : (data.senha_hash || ''),
       ativo: data.ativo ?? true,
       criado_em: new Date().toISOString(),
@@ -1512,13 +1527,15 @@ export class Database {
   // assinaturas. A regra mora em pendenciasFinalizacao (src/lib/os-finalizacao.ts),
   // a mesma função que a tela usa pra travar o botão — não duplicar aqui.
   // Assinatura enviada no mesmo PATCH do finalizar já conta.
-  static async finalizarOS(id: string, updates: Partial<OS>, ator?: string): Promise<OS | null> {
+  // `saidaEm`: hora real da finalização quando ela foi feita sem sinal (já
+  // validada por src/lib/hora-campo.ts); sem ela vale a hora do servidor.
+  static async finalizarOS(id: string, updates: Partial<OS>, ator?: string, saidaEm?: string): Promise<OS | null> {
     const atual = await backend().getOSById(id);
     if (!atual) return null;
     const [checklist, fotos] = await Promise.all([backend().getChecklistByOS(id), backend().getFotosByOS(id)]);
     const pendencias = pendenciasFinalizacao({ os: { ...atual, ...stripUndefined(updates) }, checklist, fotos });
     if (pendencias.length > 0) throw new FinalizacaoBloqueadaError(pendencias);
-    const os = await backend().updateOS(id, { ...updates, status: 'finalizada', saida_em: new Date().toISOString() });
+    const os = await backend().updateOS(id, { ...updates, status: 'finalizada', saida_em: saidaEm ?? new Date().toISOString() });
     if (os) {
       await this.createAuditLog({ entidade: 'os', entidade_id: id, acao: 'FINALIZADA', ator: ator || 'usuario' });
     }
@@ -1536,20 +1553,22 @@ export class Database {
       descricao: data.descricao || '',
       obrigatorio: data.obrigatorio ?? true,
       concluido: false,
+      ...(data.client_id ? { client_id: data.client_id } : {}),
     };
     await backend().insertChecklistItem(item);
     return item;
   }
 
-  static async concluirChecklistItem(id: string): Promise<ChecklistItem | null> {
-    return backend().updateChecklistItem(id, { concluido: true, concluido_em: new Date().toISOString() });
+  // `quando`: hora real do toque quando a marcação foi feita sem sinal (já validada).
+  static async concluirChecklistItem(id: string, quando?: string): Promise<ChecklistItem | null> {
+    return backend().updateChecklistItem(id, { concluido: true, concluido_em: quando ?? new Date().toISOString() });
   }
 
   // Marca ou desmarca (item marcado por engano). Desmarcar zera a hora de conclusão.
-  static async setChecklistItemConcluido(id: string, concluido: boolean): Promise<ChecklistItem | null> {
+  static async setChecklistItemConcluido(id: string, concluido: boolean, quando?: string): Promise<ChecklistItem | null> {
     return backend().updateChecklistItem(id, {
       concluido,
-      concluido_em: concluido ? new Date().toISOString() : null,
+      concluido_em: concluido ? (quando ?? new Date().toISOString()) : null,
     });
   }
 

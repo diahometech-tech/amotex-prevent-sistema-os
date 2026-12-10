@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Database } from '@/lib/db';
 import { getSessionFromRequest, podeOperarOS } from '@/lib/auth';
 import { podeOperarCampo, osEncerrada } from '@/lib/roles';
+import { horaDeCampoValida, pisoDaOS } from '@/lib/hora-campo';
 
 type RouteContext = { params: Promise<{ id: string; itemId: string }> };
 
 // PATCH /api/os/[id]/checklist/[itemId] — marca ou desmarca o item. Corpo { concluido: boolean };
 // sem corpo = marcar (compatível com a fila e chamadas antigas). Gestor ou técnico (campo), só nas OS que vê.
+// `feito_em` (opcional): hora do toque quando o técnico marcou SEM SINAL e o item subiu depois
+// pela fila offline (src/lib/hora-campo.ts decide se vale; senão grava a hora do servidor).
+// Repetir o mesmo pedido não muda nada (nem a hora já gravada): a fila reenvia se a resposta se perdeu.
 // Marcar e desmarcar só enquanto a OS não está finalizada/cancelada e, para o técnico, só na OS dele.
 export async function PATCH(request: NextRequest, context: RouteContext) {
   const { id, itemId } = await context.params;
@@ -26,9 +30,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'Item não encontrado.' }, { status: 404 });
   }
   let concluido = true;
+  let feitoEm: unknown;
   try {
     const corpo = await request.json();
     if (corpo && typeof corpo.concluido === 'boolean') concluido = corpo.concluido;
+    feitoEm = corpo?.feito_em;
   } catch {
     // sem corpo (ou corpo inválido) = marcar, como sempre foi
   }
@@ -38,8 +44,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'Assuma a OS antes de mexer no checklist.' }, { status: 403 });
   }
   const atual = doChecklist.find((i) => i.id === itemId);
+  // Já está assim: nada a gravar (reenvio da fila; preserva a hora do primeiro toque).
+  if (atual && atual.concluido === concluido) return NextResponse.json({ success: true, item: atual });
+  const quando = horaDeCampoValida(feitoEm, Date.now(), pisoDaOS(os)) ?? undefined;
   const item = concluido
-    ? await Database.concluirChecklistItem(itemId)
+    ? await Database.concluirChecklistItem(itemId, quando)
     : await Database.setChecklistItemConcluido(itemId, false);
   if (!item) return NextResponse.json({ error: 'Item não encontrado.' }, { status: 404 });
   if (!concluido && atual?.concluido) {

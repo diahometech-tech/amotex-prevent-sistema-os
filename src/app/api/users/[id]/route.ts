@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Database, type User } from '@/lib/db';
 import { getSessionFromRequest, canManageUsers, hashPassword } from '@/lib/auth';
-import { isSecretaria, osEncerrada } from '@/lib/roles';
+import { isSecretaria, osEncerrada, podeDefinirRegioesAtuacao } from '@/lib/roles';
+import { normalizarRegioesAtuacao } from '@/lib/regioes';
 import { avaliarTrocaPapel, normalizarEspecialidade, normalizarTelegramChatId } from '@/lib/usuario-campos';
 import { ROLE_LABELS } from '@/lib/permissions';
 import { erroParaPlantao } from '@/lib/plantao';
@@ -13,8 +14,9 @@ function safe(u: User) {
 }
 
 // PATCH /api/users/[id] — reseta senha, ativa/desativa, perfil (papel),
-// especialidade do técnico, plantão e chat do Telegram. Admin; a secretária só
-// mexe no plantão (e só de técnico).
+// especialidade e regiões de atuação do técnico, plantão e chat do Telegram.
+// Admin; a secretária só mexe no plantão e nas regiões de atuação (um campo por
+// pedido, e só de técnico).
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const session = getSessionFromRequest(request);
   const soPlantao = !!session && isSecretaria(session.role);
@@ -25,15 +27,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   try {
     const body = await request.json();
     if (soPlantao) {
-      // Secretária: só {de_plantao}, em usuário técnico. Qualquer outro campo é 403.
+      // Secretária: só {de_plantao} ou só {regioes_atuacao}, em usuário técnico. Qualquer outro campo é 403.
       const campos = Object.keys(body ?? {});
-      if (campos.length !== 1 || campos[0] !== 'de_plantao' || typeof body.de_plantao !== 'boolean') {
-        return NextResponse.json({ error: 'Acesso negado. A secretária só marca o plantão.' }, { status: 403 });
+      const soMarcaPlantao = campos.length === 1 && campos[0] === 'de_plantao' && typeof body.de_plantao === 'boolean';
+      const soDefineRegioes = campos.length === 1 && campos[0] === 'regioes_atuacao' && podeDefinirRegioesAtuacao(session.role);
+      if (!soMarcaPlantao && !soDefineRegioes) {
+        return NextResponse.json({ error: 'Acesso negado. A secretária só marca o plantão e as regiões dos técnicos.' }, { status: 403 });
       }
       const alvo = await Database.getUserById(id);
       if (!alvo) return NextResponse.json({ error: 'Usuário não encontrado.' }, { status: 404 });
       if (alvo.papel !== 'tecnico') {
-        return NextResponse.json({ error: 'O plantão é só dos técnicos.' }, { status: 403 });
+        return NextResponse.json({ error: 'Plantão e regiões de atuação são só dos técnicos.' }, { status: 403 });
       }
     }
     // Plantão (manual) só para quem tem canal de aviso. Vale o Telegram que
@@ -55,6 +59,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       const especialidade = normalizarEspecialidade(body.especialidade);
       if (especialidade === undefined) return NextResponse.json({ error: 'Especialidade inválida.' }, { status: 400 });
       updates.especialidade = especialidade;
+    }
+    if (body.regioes_atuacao !== undefined) {
+      const regioes = normalizarRegioesAtuacao(body.regioes_atuacao);
+      if (regioes === undefined) return NextResponse.json({ error: 'Região de atuação inválida.' }, { status: 400 });
+      updates.regioes_atuacao = regioes;
     }
     if (body.telegram_chat_id !== undefined) {
       const chat = normalizarTelegramChatId(body.telegram_chat_id);
