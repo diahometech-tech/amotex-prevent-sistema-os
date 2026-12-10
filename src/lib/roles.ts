@@ -159,6 +159,15 @@ export function podeMarcarACaminho(role?: UserRole): boolean {
   return isEscritorio(role) || role === 'tecnico';
 }
 
+// Pausa de almoço (10/12): o técnico pausa e volta; gestor e secretária veem o
+// estado de cada técnico (Rotas) e o excesso, sem poder pausar por ele.
+export function podePausar(role?: UserRole): boolean {
+  return role === 'tecnico';
+}
+export function podeVerPausas(role?: UserRole): boolean {
+  return isEscritorio(role);
+}
+
 // Localização de chegada/finalização: só o escritório vê as coordenadas.
 export function podeVerLocalizacao(role?: UserRole): boolean {
   return isEscritorio(role);
@@ -193,6 +202,19 @@ export function podePlanejarPreventivas(role?: UserRole): boolean {
 // Marcar quem está de plantão e montar a escala (o técnico só consulta).
 export function podeGerirPlantao(role?: UserRole): boolean {
   return isEscritorio(role);
+}
+
+// Rota flexível: escolher de onde a rota de um técnico parte em cada dia, gerar
+// de novo e ajustar a ordem das paradas. Quem já gere rotas e plantão.
+export function podeGerirRotaDoDia(role?: UserRole): boolean {
+  return isEscritorio(role);
+}
+
+// Ponto de saída "de casa": o técnico grava o próprio (GPS do celular). O
+// escritório só aponta "igual ao condomínio X" ou limpa, nunca grava GPS por
+// outra pessoa. Ver src/lib/rota-dia-servico.ts.
+export function podeDefinirPontoDeSaida(role: UserRole | undefined, alvoId: string, sessaoId: string): boolean {
+  return isEscritorio(role) || (role === 'tecnico' && alvoId === sessaoId);
 }
 
 // Definir em que regiões cada técnico atua (usado por "Sugerir por região").
@@ -254,6 +276,12 @@ export function podeEditarContatoEmCampo(role?: UserRole): boolean {
 export function podeEditarEquipamento(role?: UserRole): boolean {
   return isAdminOrTecnico(role);
 }
+// Cadastro rápido (10/12): o técnico que chega num condomínio fora do sistema
+// cadastra o mínimo; entra "pendente de revisão" e o escritório completa. A
+// secretária não vai a campo (e já vê/edita endereço nos cadastros existentes).
+export function podeCadastrarCondominioRapido(role?: UserRole): boolean {
+  return role === 'tecnico';
+}
 // Contrato (valor, vencimento, reajuste, CNPJ): gestor edita, secretária só lê.
 export function podeVerContrato(role?: UserRole): boolean {
   return isEscritorio(role);
@@ -297,6 +325,32 @@ export function osEncerrada(os: Pick<OS, 'status'>): boolean {
 // Escrita do técnico: só na OS que é dele.
 export function tecnicoOperaOS(tecnicoId: string, os: Pick<OS, 'tecnico_id'>): boolean {
   return !!tecnicoId && os.tecnico_id === tecnicoId;
+}
+
+// Técnico de apoio (Lote 2): o gestor, a secretária ou o plantonista chama um
+// colega para ajudar na OS (equipamento pesado, dúvida técnica). O apoio VÊ a
+// OS na rota dele (selo "Apoio") e pode anexar foto e deixar nota; quem
+// registra chegada, checklist, assinaturas e finaliza continua sendo só o
+// responsável (tecnicoOperaOS). OS encerrada não tem mais apoio.
+export function tecnicoApoiaOS(tecnicoId: string, os: Pick<OS, 'tecnicos_apoio' | 'status'>): boolean {
+  return !!tecnicoId && !osEncerrada(os) && (os.tecnicos_apoio ?? []).includes(tecnicoId);
+}
+
+// Anexar foto na OS: o responsável (como sempre) e os técnicos de apoio.
+export function tecnicoAnexaFotoOS(tecnicoId: string, os: Pick<OS, 'tecnico_id' | 'tecnicos_apoio' | 'status'>): boolean {
+  return tecnicoOperaOS(tecnicoId, os) || tecnicoApoiaOS(tecnicoId, os);
+}
+
+// Pedir ajuda: só o técnico responsável, com a OS em andamento (já no local).
+export function tecnicoPodePedirAjuda(tecnicoId: string, os: Pick<OS, 'tecnico_id' | 'status'>): boolean {
+  return tecnicoOperaOS(tecnicoId, os) && os.status === 'em_andamento';
+}
+
+// Chamar ou tirar o técnico de apoio e marcar o pedido de ajuda como
+// resolvido: gestor, secretária e o técnico que está de plantão agora (o
+// servidor confere o plantão; aqui só a regra).
+export function podeChamarApoio(role: UserRole | undefined, estaDePlantao: boolean): boolean {
+  return isEscritorio(role) || (role === 'tecnico' && estaDePlantao);
 }
 
 // Regra de "Assumir esta OS" (25/11). Função pura; o servidor aplica e a tela

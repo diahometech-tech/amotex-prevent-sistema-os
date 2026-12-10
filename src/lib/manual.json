@@ -71,19 +71,43 @@
           ]
         },
         {
+          "titulo": "Aguardando peça e reinstalação",
+          "passos": [
+            "Quando o técnico marca Precisa voltar ao finalizar, o sistema cria a OS de retorno: corretiva, mesmo condomínio, equipamento, prioridade e técnico, sem dia marcado. Você e a secretária recebem um aviso.",
+            "Na lista de Ordens de Serviço, o filtro Aguardando peça mostra essas OS, com o tempo de espera e a previsão. Quem espera há mais tempo aparece primeiro; a previsão vencida fica em vermelho.",
+            "Na OS original aparece Retorno: OS #xxxx (aguardando peça). Na OS de retorno aparece Retorno da OS #yyyy, com o link e as fotos da visita anterior.",
+            "Chegou a peça ou voltou do conserto? Abra a OS de retorno e toque em Pronto para reinstalar — agendar. Escolha o dia e o técnico (pode deixar em branco e marcar depois pelos campos de sempre).",
+            "A OS de retorno não entra no prazo de 3 horas nem no alerta de urgência. O condomínio vê Aguardando peça para reinstalação no painel dele. O síndico não cancela a visita de retorno.",
+            "OS aguardando peça não aparece na rota do dia nem em Sem data de visita até você marcar que está pronta."
+          ]
+        },
+        {
+          "titulo": "Pedidos de ajuda e técnico de apoio",
+          "passos": [
+            "Quando um técnico pede ajuda, você, a secretária e quem está de plantão recebem um aviso comum no celular (sem tela vermelha), com o condomínio, o técnico e o motivo.",
+            "Na lista de OS, o filtro Pediram ajuda mostra as OS com pedido aberto. Dentro da OS, no bloco Ajuda e apoio, escolha o técnico em Chamar técnico de apoio e toque em Chamar apoio. O pedido passa para Atendido e o técnico chamado recebe um aviso.",
+            "Se resolveu por telefone, toque em Marcar como resolvido. Tirar remove o apoio da OS.",
+            "O técnico de apoio vê a OS na lista e na rota com o selo Apoio, tira fotos e deixa notas. Quem finaliza continua sendo o responsável. Tudo fica no Histórico da OS."
+          ]
+        },
+        {
           "titulo": "Rotas e planejamento de preventivas",
           "passos": [
-            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: a rota começa pelo condomínio mais perto da base da Amotex (Av. Washington Luís, 4832) e depois sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
+            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: a rota começa pelo condomínio mais perto do ponto de saída (por padrão a base da Amotex, Av. Washington Luís, 4832; você pode trocar, veja abaixo) e depois sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
             "Filtre por técnico para ver a rota de cada um.",
             "Filtre por região para ver só a zona que interessa (Centro, Zona Norte, Zona Sul, Zona Leste, Zona Oeste, Grande SP, Outra ou Sem região).",
             "Totais e aviso de rota espalhada: no alto da lista aparecem os totais do dia por região e por técnico. Se o dia de um técnico mistura regiões distantes (por exemplo, Zona Sul e Zona Norte) ou tem uma visita a mais de 15 km da seguinte, aparece uma faixa amarela \"Rota espalhada: ...\". O mesmo aviso aparece ao trocar o técnico ou o dia dentro de uma OS. É só aviso: não bloqueia nada, e você decide se mantém.",
+            "A rota é flexível, não fixa: ela pode mudar de um dia para o outro. Escolha um técnico no filtro e aparece o quadro De onde a rota sai. Em Ponto de saída escolha Base Amotex (padrão), Casa do técnico ou A partir de um condomínio (por exemplo, onde ele terminou ontem). O sistema recalcula a ordem por proximidade a partir desse ponto e mostra Saindo de: ... no alto da tela. A escolha vale só para aquele técnico naquele dia; sem escolha, a rota sai da base.",
+            "Casa do técnico: cada técnico grava a própria casa no celular, em Meu ponto de saída (menu), tocando em Usar minha localização atual como casa/ponto de saída. Se ele ainda não gravou, no mesmo quadro abra Casa do técnico, escolha um condomínio perto da casa dele e clique em Usar como casa. Na tela aparece só o bairro, nunca a coordenada. Enquanto não houver casa cadastrada a opção fica desligada e a rota sai da base.",
+            "Gerar rota de novo e ordem manual: com um técnico escolhido, cada parada ganha os botões Subir e Descer. Mexeu? Clique em Salvar ordem (ou em Descartar mudança). A ordem manual salva vale até você clicar em Gerar rota de novo, que apaga o ajuste e recalcula por proximidade a partir do ponto de saída; o chamado urgente continua no topo. Condomínio que entrar no dia depois da ordem salva vai para o fim da lista (chamado urgente novo vai para o topo). O técnico vê a mesma ordem e o Saindo de em Minha rota.",
+            "Sugerir por região continua opcional: as regiões de atuação são só uma preferência, nunca uma regra fixa; você pode trocar o técnico de qualquer visita. Na janela, em Regiões de cada técnico, marque as regiões de cada técnico: o ajuste vale só para esta sugestão (não grava no cadastro) e, se quiser guardar, toque em Salvar no cadastro ao lado do técnico. Se o técnico tiver ponto de saída no dia (ou casa cadastrada), a sugestão usa a distância até o condomínio só para desempatar entre opções parecidas.",
             "Para montar o mês, clique em Planejar preventivas do mês, escolha o mês e clique em Ver prévia.",
             "Confira a distribuição por dia e por técnico. Só então clique em Criar OS preventivas.",
             "Rodar de novo no mesmo mês não duplica: quem já tem preventiva no mês fica de fora.",
             "O planejamento agrupa por região: quem já fez preventiva antes volta no mesmo dia do mês; os novos vão para o dia e o técnico que já têm visita da mesma região, sem misturar regiões no mesmo dia quando dá. Na prévia aparece a região de cada visita. A reorganização das sobras também mantém a fila do dia agrupada por região.",
             "Sugerir por região: em Rotas, clique em Sugerir por região, escolha o período (Só hoje, Esta semana, Próxima semana ou as datas) e clique em Ver sugestão. O sistema propõe técnico e dia para cada preventiva: cada condomínio vai para um técnico que atende a região dele, sem passar da meta por técnico/dia e sem juntar regiões distantes (como Zona Sul e Zona Norte) no mesmo dia do mesmo técnico, quando há outra saída. Por padrão só entram as preventivas sem técnico; marque Refazer também as visitas que já têm técnico para incluir as outras. Corretivas não entram: elas são urgentes e o técnico assume pelo aviso.",
             "Confira a lista: cada visita mostra o condomínio, a região, o dia e o técnico sugerido. Para trocar, escolha outro técnico na própria linha; os totais e os avisos de rota espalhada se atualizam na hora. Nada é gravado até você clicar em Confirmar. Depois, cada mudança fica no histórico da OS como Redistribuída por região.",
-            "Regiões de cada técnico: na janela Sugerir por região, abra Regiões de cada técnico e marque onde cada um atua (por exemplo, Zona Sul e Centro). Sem nenhuma marcada, o técnico atende qualquer região. Salvou? Toque em Ver sugestão de novo para refazer a proposta. O planejamento do mês também passa a preferir o técnico que atende a região do condomínio.",
+            "Regiões de cada técnico: na janela Sugerir por região, abra Regiões de cada técnico e marque onde cada um atua (por exemplo, Zona Sul e Centro). Sem nenhuma marcada, o técnico atende qualquer região. O planejamento do mês também passa a preferir o técnico que atende a região do condomínio. Mudou as regiões? Toque em Ver sugestão de novo para refazer a proposta com elas.",
             "Técnico só de Corretiva não entra no planejamento de preventivas.",
             "Meta por técnico/dia: em Rotas, o campo Meta por técnico/dia (padrão 5) define quantas preventivas cada técnico faz por dia, de segunda a sexta. Altere o número e clique em Salvar meta; vale para os próximos planejamentos e reorganizações.",
             "Planejar preventivas aos sábados: ao lado da meta, o interruptor liga o sábado como dia de preventiva (padrão desligado; domingo nunca entra). Vale para o planejamento do mês, para a reorganização das sobras e para o próximo dia útil. A mudança salva na hora.",
@@ -92,6 +116,16 @@
             "Todo dia às 5h a reorganização roda sozinha, chamada pelo n8n em POST /api/integracoes/reorganizar-rotas com o cabeçalho X-Amotex-Secret (o mesmo segredo do webhook). O workflow do n8n ainda precisa ser criado: agende uma chamada diária às 5h, sem corpo. Cada visita remarcada fica registrada no histórico da OS como Reagendada automática.",
             "Painel do mês: no alto de Rotas, a tabela mostra por técnico e no total as preventivas do mês: feitas, faltam e o ritmo necessário por dia útil restante para fechar o mês.",
             "Inspeção dos equipamentos obrigatória: em Rotas, logo abaixo da meta, há dois interruptores, Preventiva (padrão Ligado) e Corretiva (padrão Desligado). Ligado: cada equipamento do condomínio vira um item obrigatório do checklist. Só você altera. Vale para as OS criadas daí em diante; as que já existem não mudam."
+          ]
+        },
+        {
+          "titulo": "Pausa de almoço dos técnicos",
+          "passos": [
+            "Cada técnico tem 60 minutos de pausa por dia, que pode dividir em várias. Para mudar o tempo, peça ao desenvolvimento: ele fica num lugar só do sistema.",
+            "Em Rotas, o quadro Pausas dos técnicos hoje mostra quem está em pausa, até que horas ela vai, quem estourou (+X min) e quanto cada um já usou. Só aparece se alguém pausou hoje.",
+            "Quando o saldo acaba, o técnico recebe o aviso Sua pausa acabou. A pausa não fecha sozinha: fica Pausa estourada até ele voltar.",
+            "Ao atribuir uma OS (Nova OS ou dentro da OS), o técnico em pausa aparece com (em pausa) ao lado do nome, para você decidir. O técnico em pausa continua recebendo o aviso de corretiva e o prazo de 3h não muda.",
+            "Técnico com OS em andamento não consegue pausar."
           ]
         },
         {
@@ -108,7 +142,10 @@
             "No cadastro, Monitoramento ativo mostra Ligado ou Desligado por escrito. Em condomínio novo ele começa Desligado; ligue só quando houver sensor funcionando.",
             "O técnico pode cadastrar e corrigir contato (nome, papel e telefone) dos condomínios das OS dele, pelo bloco Contatos do condomínio da OS. Excluir contato e mudar a ordem de chamada continuam aqui com você e com a secretária. Os papéis agora incluem Gerente e Portaria.",
             "Como chegar: o quadro amarelo na página do condomínio (e no bloco Local da OS) guarda a dica de acesso, como entrada pela rua de trás ou portão cinza, até 500 letras. Gestor, secretária e técnicos podem editar; o técnico só consegue mudar esse campo. Com a localização no mapa preenchida, os botões Google Maps e Waze usam o ponto exato; sem ela, usam o endereço escrito.",
-            "Equipamentos: na aba Equipamentos, o botão Salvar e cadastrar outro mantém o formulário aberto com a mesma categoria e tipo, para cadastrar várias bombas iguais em sequência."
+            "Equipamentos: na aba Equipamentos, o botão Salvar e cadastrar outro mantém o formulário aberto com a mesma categoria e tipo, para cadastrar várias bombas iguais em sequência.",
+            "Condomínio novo cadastrado pelo técnico no local aparece com o selo Novo — revisar e você recebe um aviso. Use o filtro Para revisar na lista.",
+            "Abra, confira endereço e localização, complete CNPJ, contrato e contatos e toque em Revisado. Enquanto estiver pendente, ele não entra na carteira, nas cobranças nem no planejamento de preventivas, mas o técnico já pode abrir OS nele.",
+            "Se o técnico criou um duplicado, apague o cadastro novo pelo botão de apagar e use o que já existia."
           ]
         },
         {
@@ -228,6 +265,18 @@
         {
           "pergunta": "A sugestão por região mandou um condomínio para o técnico errado.",
           "resposta": "Na própria janela Sugerir por região, troque o técnico na linha do condomínio antes de confirmar. Se o erro vier da região, confira o cadastro do condomínio (campo Região) e as Regiões de cada técnico, e toque em Ver sugestão de novo. Depois de confirmado, mude o técnico dentro da OS: a faixa amarela avisa se o dia dele ficou espalhado."
+        },
+        {
+          "pergunta": "Chegou a peça. Como libero a visita?",
+          "resposta": "Abra a OS de retorno (filtro Aguardando peça) e toque em Pronto para reinstalar — agendar. Escolha o dia e o técnico."
+        },
+        {
+          "pergunta": "O técnico cadastrou um condomínio que já existia.",
+          "resposta": "Abra o cadastro novo (selo Novo — revisar), confira se é mesmo repetido e apague. O sistema avisa o técnico dos parecidos antes de salvar, mas ele pode confirmar que é outro."
+        },
+        {
+          "pergunta": "Um técnico está com Pausa estourada.",
+          "resposta": "Ligue para ele. A pausa não fecha sozinha: ela só termina quando o técnico toca em Voltar ao trabalho."
         }
       ]
     },
@@ -275,6 +324,14 @@
           ]
         },
         {
+          "titulo": "Aguardando peça e pedidos de ajuda",
+          "passos": [
+            "Retorno de equipamento retirado: na lista de OS, o filtro Aguardando peça mostra as OS de retorno, com o tempo de espera e a previsão. Quando a peça chegar, abra a OS e toque em Pronto para reinstalar — agendar; escolha o dia e o técnico.",
+            "Se o síndico ligar perguntando, ele vê Aguardando peça para reinstalação no painel dele. A visita de retorno não pode ser cancelada pelo síndico.",
+            "Pedido de ajuda de técnico: você recebe um aviso comum. No filtro Pediram ajuda, abra a OS e, em Ajuda e apoio, escolha o técnico e toque em Chamar apoio, ou Marcar como resolvido."
+          ]
+        },
+        {
           "titulo": "Cancelar uma OS",
           "passos": [
             "Abra a OS que não vai mais acontecer.",
@@ -298,17 +355,21 @@
         {
           "titulo": "Rotas do dia e preventivas do mês",
           "passos": [
-            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: a rota começa pelo condomínio mais perto da base da Amotex (Av. Washington Luís, 4832) e depois sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
+            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: a rota começa pelo condomínio mais perto do ponto de saída (por padrão a base da Amotex, Av. Washington Luís, 4832; você pode trocar, veja abaixo) e depois sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
             "Escolha um técnico no filtro para ver a rota dele.",
             "Escolha uma região no filtro para ver só a zona que interessa.",
             "Totais e aviso de rota espalhada: no alto da lista aparecem os totais do dia por região e por técnico. Se o dia de um técnico mistura regiões distantes (por exemplo, Zona Sul e Zona Norte) ou tem uma visita a mais de 15 km da seguinte, aparece uma faixa amarela \"Rota espalhada: ...\". O mesmo aviso aparece ao trocar o técnico ou o dia dentro de uma OS. É só aviso: não bloqueia nada, e você decide se mantém.",
+            "A rota é flexível, não fixa: ela pode mudar de um dia para o outro. Escolha um técnico no filtro e aparece o quadro De onde a rota sai. Em Ponto de saída escolha Base Amotex (padrão), Casa do técnico ou A partir de um condomínio (por exemplo, onde ele terminou ontem). O sistema recalcula a ordem por proximidade a partir desse ponto e mostra Saindo de: ... no alto da tela. A escolha vale só para aquele técnico naquele dia; sem escolha, a rota sai da base.",
+            "Casa do técnico: cada técnico grava a própria casa no celular, em Meu ponto de saída (menu), tocando em Usar minha localização atual como casa/ponto de saída. Se ele ainda não gravou, no mesmo quadro abra Casa do técnico, escolha um condomínio perto da casa dele e clique em Usar como casa. Na tela aparece só o bairro, nunca a coordenada. Enquanto não houver casa cadastrada a opção fica desligada e a rota sai da base.",
+            "Gerar rota de novo e ordem manual: com um técnico escolhido, cada parada ganha os botões Subir e Descer. Mexeu? Clique em Salvar ordem (ou em Descartar mudança). A ordem manual salva vale até você clicar em Gerar rota de novo, que apaga o ajuste e recalcula por proximidade a partir do ponto de saída; o chamado urgente continua no topo. Condomínio que entrar no dia depois da ordem salva vai para o fim da lista (chamado urgente novo vai para o topo). O técnico vê a mesma ordem e o Saindo de em Minha rota.",
+            "Sugerir por região continua opcional: as regiões de atuação são só uma preferência, nunca uma regra fixa; você pode trocar o técnico de qualquer visita. Na janela, em Regiões de cada técnico, marque as regiões de cada técnico: o ajuste vale só para esta sugestão (não grava no cadastro) e, se quiser guardar, toque em Salvar no cadastro ao lado do técnico. Se o técnico tiver ponto de saída no dia (ou casa cadastrada), a sugestão usa a distância até o condomínio só para desempatar entre opções parecidas.",
             "Para montar o mês, clique em Planejar preventivas do mês, escolha o mês e clique em Ver prévia.",
             "Confira a distribuição por dia e por técnico. Só então clique em Criar OS preventivas.",
             "Rodar de novo no mesmo mês não duplica: quem já tem preventiva no mês fica de fora.",
             "O planejamento agrupa por região: os condomínios novos vão para o dia e o técnico que já têm visita da mesma região, sem misturar regiões no mesmo dia quando dá.",
             "Sugerir por região: em Rotas, clique em Sugerir por região, escolha o período (Só hoje, Esta semana, Próxima semana ou as datas) e clique em Ver sugestão. O sistema propõe técnico e dia para cada preventiva: cada condomínio vai para um técnico que atende a região dele, sem passar da meta por técnico/dia e sem juntar regiões distantes (como Zona Sul e Zona Norte) no mesmo dia do mesmo técnico, quando há outra saída. Por padrão só entram as preventivas sem técnico; marque Refazer também as visitas que já têm técnico para incluir as outras. Corretivas não entram: elas são urgentes e o técnico assume pelo aviso.",
             "Confira a lista: cada visita mostra o condomínio, a região, o dia e o técnico sugerido. Para trocar, escolha outro técnico na própria linha; os totais e os avisos de rota espalhada se atualizam na hora. Nada é gravado até você clicar em Confirmar. Depois, cada mudança fica no histórico da OS como Redistribuída por região.",
-            "Regiões de cada técnico: na janela Sugerir por região, abra Regiões de cada técnico e marque onde cada um atua (por exemplo, Zona Sul e Centro). Sem nenhuma marcada, o técnico atende qualquer região. Salvou? Toque em Ver sugestão de novo para refazer a proposta. O planejamento do mês também passa a preferir o técnico que atende a região do condomínio.",
+            "Regiões de cada técnico: na janela Sugerir por região, abra Regiões de cada técnico e marque onde cada um atua (por exemplo, Zona Sul e Centro). Sem nenhuma marcada, o técnico atende qualquer região. O planejamento do mês também passa a preferir o técnico que atende a região do condomínio. Mudou as regiões? Toque em Ver sugestão de novo para refazer a proposta com elas.",
             "Você não marca visita como feita. Isso é do técnico, quando chega ao condomínio.",
             "Meta por técnico/dia: em Rotas, o campo Meta por técnico/dia (padrão 5) define quantas preventivas cada técnico faz por dia, de segunda a sexta. Altere o número e clique em Salvar meta; vale para os próximos planejamentos e reorganizações.",
             "Planejar preventivas aos sábados: ao lado da meta, o interruptor liga o sábado como dia de preventiva (padrão desligado; domingo nunca entra). Vale para o planejamento do mês, para a reorganização das sobras e para o próximo dia útil. A mudança salva na hora.",
@@ -316,6 +377,14 @@
             "Reorganizar agora: em Rotas, clique em Reorganizar agora, confira a prévia do que muda de dia e clique em Aplicar. Rodar duas vezes no mesmo dia não muda nada. Durante o expediente, o que já é de hoje continua em hoje; as visitas abertas de hoje só passam para o próximo dia útil na reorganização das 5h. A fila nunca passa para o mês seguinte: o que não cabe na meta fica no último dia útil do mês, acima dela, e aparece marcado na prévia.",
             "Painel do mês: no alto de Rotas, a tabela mostra por técnico e no total as preventivas do mês: feitas, faltam e o ritmo necessário por dia útil restante para fechar o mês.",
             "A reorganização também roda sozinha todo dia às 5h; você só precisa clicar em Reorganizar agora se quiser antecipar."
+          ]
+        },
+        {
+          "titulo": "Pausa de almoço dos técnicos",
+          "passos": [
+            "Em Rotas, o quadro Pausas dos técnicos hoje mostra quem está em pausa até que horas, quem estourou (+X min) e quanto cada um já usou.",
+            "Ao atribuir uma corretiva, o técnico em pausa aparece com (em pausa) ao lado do nome. Ele continua recebendo o aviso de corretiva; a decisão é sua. O prazo de 3h para chegar não muda.",
+            "Técnico com Pausa estourada: ligue para ele; a pausa só termina quando ele toca em Voltar ao trabalho."
           ]
         },
         {
@@ -335,7 +404,9 @@
             "Em Contatos, use o botão de novo contato ou Editar para atualizar nome, telefone e nível de escalonamento.",
             "O contrato (valor, vencimento, reajuste) aparece só para leitura. Mudanças no contrato são com o gestor.",
             "Cadastrar, editar, apagar condomínio e criar acesso de síndico também são com o gestor.",
-            "Na página do condomínio e no bloco Local da OS, o quadro Como chegar traz a dica de acesso (por onde entrar, qual portão). Você e os técnicos podem tocar em Editar para escrever ou corrigir. É o único campo do cadastro que o técnico altera."
+            "Na página do condomínio e no bloco Local da OS, o quadro Como chegar traz a dica de acesso (por onde entrar, qual portão). Você e os técnicos podem tocar em Editar para escrever ou corrigir. É o único campo do cadastro que o técnico altera.",
+            "Condomínio cadastrado pelo técnico no local tem o selo Novo — revisar e chega um aviso no celular. Use o filtro Para revisar.",
+            "Abra e confira nome, endereço e localização (você edita Endereço e mapa). Quando estiver certo, toque em Revisado. CNPJ e contrato o gestor completa."
           ]
         },
         {
@@ -447,6 +518,18 @@
           ]
         },
         {
+          "titulo": "Condomínio que não está no sistema",
+          "passos": [
+            "Primeiro procure de novo: na lista Condomínios ou na Nova OS, digite parte do nome ou da rua. Condomínio pode estar cadastrado com outro nome.",
+            "Não achou? Toque em Não achou? Cadastrar condomínio (na Nova OS, quando a busca não acha nada) ou em + Cadastrar condomínio novo, na tela Condomínios.",
+            "Preencha nome, rua, número e bairro. O CEP sugere a região; você pode trocar. Zelador (nome e telefone) e observação são opcionais.",
+            "Enquanto você digita, o sistema mostra Parecidos já cadastrados. Se for um deles, toque em É este e use o que já existe. Só se for outro condomínio marque Não é nenhum destes.",
+            "Se estiver na frente do condomínio, toque em Usar minha localização atual: o Waze, a rota e a estimativa de chegada passam a funcionar. Confira se você está mesmo no local.",
+            "Toque em Cadastrar condomínio. Ele fica com o selo Aguardando revisão e o escritório recebe um aviso para completar CNPJ e contrato. Você já pode abrir a OS nele. Precisa de internet: sem sinal, tente de novo quando voltar.",
+            "Depois de cadastrado você não altera os dados (só o Como chegar). Se errou algo, avise o escritório."
+          ]
+        },
+        {
           "titulo": "Assumir uma OS",
           "passos": [
             "Abra a OS e toque em Assumir esta OS. A OS passa a ser sua: é só nela que você registra chegada, checklist, fotos, assinaturas e finaliza.",
@@ -460,13 +543,26 @@
           "titulo": "Minha rota do dia",
           "passos": [
             "Abra Rotas no menu. A tela mostra só as suas visitas, sob o título Minha rota.",
-            "As paradas vêm numeradas na ordem de proximidade (a primeira é a mais perto da base da Amotex, na Av. Washington Luís, 4832, e cada uma depois é a mais perto da anterior), com a região escrita e uma cor ao lado do condomínio, para você fazer o que fica perto em sequência. Se o condomínio ainda não tem localização no mapa, a ordem segue a região e o CEP. Corretiva urgente sobe para o topo.",
+            "As paradas vêm numeradas na ordem de proximidade (a primeira é a mais perto do ponto de saída, e cada uma depois é a mais perto da anterior; o gestor pode ter ajustado a ordem à mão, e então vale a ordem dele), com a região escrita e uma cor ao lado do condomínio, para você fazer o que fica perto em sequência. Se o condomínio ainda não tem localização no mapa, a ordem segue a região e o CEP. Corretiva urgente sobe para o topo.",
+            "No alto aparece de onde a rota sai hoje, por exemplo Saindo de: Base Amotex ou Saindo de: casa (Jabaquara). O gestor escolhe isso para cada dia e pode mudar de um dia para o outro.",
+            "Para sair de casa, grave o seu ponto de saída uma vez: abra o menu (no celular, o botão Menu no topo), toque em Meu ponto de saída, escreva o bairro (opcional) e toque em Usar minha localização atual como casa/ponto de saída. Faça isso estando no lugar de onde você sai e com o GPS ligado. Só você grava a sua casa; para mudar, grave de novo ou toque em Apagar meu ponto de saída.",
             "Se o seu dia mistura regiões distantes (por exemplo, Zona Sul e Zona Norte), aparece uma faixa amarela \"Rota espalhada\". É só um aviso para o gestor reorganizar; você segue a rota normalmente.",
             "Use as setas para ver os próximos dias.",
             "Ao chegar no condomínio, clique em Cheguei no local (na rota ou dentro da OS). Fica registrado \"Chegou às\" com a hora. Sem sinal, a chegada fica guardada no aparelho com a hora do toque e sobe sozinha quando a internet voltar.",
             "No alto da rota aparece quantas visitas você já fez no dia, por exemplo 3 de 5 feitas hoje.",
             "O que ficou sem fazer não se perde: as sobras vão sozinhas para o próximo dia útil, na frente da fila, e o resto da fila anda. Você nunca recebe mais que a meta do dia.",
             "Terminou todas as visitas do dia, em dia útil? Aparece o bloco Adiantar: próximas visitas, com as 3 próximas preventivas do mês na sua fila. Pode abrir e fazer; ao clicar em Cheguei no local, a visita passa a ser do dia da chegada. Só preventiva muda de data; corretiva não."
+          ]
+        },
+        {
+          "titulo": "Pausa de almoço",
+          "passos": [
+            "No topo da tela inicial e da Minha rota há a faixa Pausa de almoço. Você tem 60 minutos por dia e pode dividir em mais de uma pausa.",
+            "Toque em Pausar (almoço). A faixa mostra Em pausa — faltam 42 min e a hora em que o saldo acaba. Ao sair, toque em Voltar ao trabalho.",
+            "Não dá para pausar com OS em andamento (depois de Cheguei no local e antes de finalizar). Finalize a visita primeiro.",
+            "Quando os 60 minutos acabam você recebe o aviso Sua pausa acabou e a tela fica vermelha. A pausa não fecha sozinha: continua contando como Pausa estourada (+X min) até você tocar em Voltar ao trabalho, e o gestor vê.",
+            "Durante a pausa você continua recebendo o aviso de corretiva urgente. O prazo de 3h para chegar não muda.",
+            "Sem sinal funciona: o toque fica guardado no celular com a hora certa e sobe sozinho quando o sinal voltar. Aparece na faixa de envios pendentes."
           ]
         },
         {
@@ -553,6 +649,28 @@
           ]
         },
         {
+          "titulo": "Precisa voltar (retirei o equipamento ou falta peça)",
+          "passos": [
+            "Retirou a bomba para a oficina ou ficou esperando uma peça? Antes de Finalizar OS, marque Precisa voltar.",
+            "Escolha o motivo: Retirei equipamento para conserto, Aguardando peça ou Outro (em Outro, escreva na observação). Marque o equipamento da lista, escreva uma observação e, se souber, a previsão de volta.",
+            "Ao finalizar, o sistema abre sozinho a OS de retorno, com o mesmo condomínio, equipamento e prioridade, e sem dia marcado. Ela fica como Aguardando peça ou conserto até o escritório marcar que está pronta.",
+            "A OS de retorno não tem prazo de 3 horas e não dispara alerta de urgência. Quando o escritório marcar o dia, você recebe um aviso normal.",
+            "Na OS de retorno aparece Retorno da OS e o link da visita anterior, com as fotos de antes e depois como referência. Na reinstalação, tire de novo a foto antes e depois de cada equipamento.",
+            "Sem sinal, o Precisa voltar também fica guardado no celular e sobe junto com a finalização. O sistema não cria a OS de retorno duas vezes."
+          ]
+        },
+        {
+          "titulo": "Pedir ajuda e ficar de apoio",
+          "passos": [
+            "Com a OS em andamento, no bloco Ajuda e apoio, toque em Pedir ajuda. Escolha o motivo (Equipamento pesado, Preciso de outro técnico, Dúvida técnica ou Outro) e escreva uma observação curta.",
+            "O escritório e quem está de plantão recebem um aviso comum no celular. O pedido fica Aberto até chamarem um técnico de apoio ou marcarem como resolvido.",
+            "Pedir ajuda precisa de internet: não fica guardado para enviar depois. Sem sinal, a tela avisa Sem sinal, ligue para o plantão. Ligue para o escritório ou para quem está de plantão.",
+            "Foi chamado para apoiar? Você recebe um aviso e a OS aparece na sua lista e na sua rota com o selo Apoio. Você pode ver a OS, tirar fotos na aba Fotos e deixar uma nota no bloco Ajuda e apoio.",
+            "Quem finaliza a OS, registra chegada, checklist e assinaturas continua sendo o técnico responsável. O apoio não finaliza.",
+            "Técnico de plantão também pode chamar um colega de apoio, pelo mesmo bloco, quando o pedido chegar."
+          ]
+        },
+        {
           "titulo": "Trabalhar sem sinal",
           "passos": [
             "Antes de sair, abra o Sistema com sinal (Wi-Fi ou 4G) pelo menos uma vez no celular e deixe a lista de OS carregar. Assim as suas OS de hoje e de amanhã ficam guardadas no aparelho. Se nunca abriu com sinal naquele celular, não há o que mostrar sem sinal.",
@@ -626,6 +744,26 @@
         {
           "pergunta": "O condomínio diz que não me vê no mapa.",
           "resposta": "Confira se a OS está aberta na tela e se você permitiu a localização. Abrir outro app ou bloquear a tela interrompe o envio. Volte para a OS e espere alguns segundos: o último envio aparece no bloco."
+        },
+        {
+          "pergunta": "Retirei a bomba e vou voltar outro dia. O que faço?",
+          "resposta": "Antes de finalizar, marque Precisa voltar, escolha o motivo e o equipamento. O sistema abre a OS de retorno sozinho."
+        },
+        {
+          "pergunta": "Preciso de ajuda e estou sem sinal.",
+          "resposta": "O pedido de ajuda precisa de internet. Ligue para o escritório ou para quem está de plantão (em Escala de plantão aparece quem é)."
+        },
+        {
+          "pergunta": "O botão Pausar (almoço) não deixa pausar.",
+          "resposta": "Você está com uma OS em andamento (chegada registrada e visita não finalizada). Finalize a OS e pause em seguida."
+        },
+        {
+          "pergunta": "Fiquei com Pausa estourada.",
+          "resposta": "Toque em Voltar ao trabalho assim que puder. O tempo a mais fica registrado e o gestor vê. Se foi esquecimento, avise o gestor."
+        },
+        {
+          "pergunta": "Cadastrei o condomínio com dado errado.",
+          "resposta": "Avise o escritório: depois de cadastrado, só o gestor e a secretária corrigem. Você só edita o campo Como chegar."
         }
       ]
     },
@@ -678,6 +816,13 @@
             "Quando o técnico toca em Estou a caminho, o atendimento mostra um mapa com ele e o condomínio, e o texto Técnico (nome) a caminho · chega em ~X min (estimativa).",
             "Quando finaliza, aparece o botão Baixar relatório (PDF). A tela atualiza sozinha a cada 30 segundos.",
             "Os chamados que você abriu e já terminaram ficam em Chamados recentes, com a situação de cada um."
+          ]
+        },
+        {
+          "titulo": "Aguardando peça para reinstalação",
+          "passos": [
+            "Quando o técnico retira um equipamento para conserto ou espera uma peça, o painel mostra Aguardando peça para reinstalação (ou Equipamento em conserto), com a previsão quando houver.",
+            "A Amotex avisa quando a visita de reinstalação for marcada. Essa visita não pode ser cancelada pelo painel; para mudar, ligue para a Amotex."
           ]
         },
         {

@@ -4,6 +4,7 @@ import { avisarCondominio } from '@/lib/aviso-condominio';
 import { Database, FinalizacaoBloqueadaError, type OS } from '@/lib/db';
 import { hojeISO, normalizarDataProgramada } from '@/lib/os-agenda';
 import { getSessionFromRequest, getClientIp, podeVerOS, podeLerOS, podeOperarOS, condominioParaPapel, osParaPapel } from '@/lib/auth';
+import { tecnicoApoiaOS } from '@/lib/roles';
 import { avaliarAssumirOS, isEscritorio, isScopedToOwnCondominio, isTecnico, podeAgendarOS, podeApagarOS, podeCancelarOS, podeMarcarACaminho, podeOperarCampo } from '@/lib/roles';
 import { enviarPushUsuarios } from '@/lib/push';
 import { camposDeLocalizacao, lerLocalizacao } from '@/lib/localizacao';
@@ -15,6 +16,8 @@ import { vinculosDaOS } from '@/lib/os-vinculos';
 import { chegadaPreencheCondominio } from '@/lib/rastreio';
 import { avaliarFinalizar, horaDeCampoValida, pisoDaOS } from '@/lib/hora-campo';
 import { avisoRotaEspalhada } from '@/lib/aviso-rota';
+import { equipamentoForaDaOS, estaAguardando, lerPrecisaVoltar, type PrecisaVoltar } from '@/lib/os-retorno';
+import { criarOSRetorno } from '@/lib/os-retorno-servidor';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -45,16 +48,19 @@ export async function GET(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'Sem acesso a esta OS.' }, { status: 403 });
   }
 
-  const [checklist, fotos, condominio, contatosTodos, logs, vinculos] = await Promise.all([
+  const [checklist, fotos, condominio, contatosTodos, logs, vinculos, fotosDaOrigem, usuarios] = await Promise.all([
     Database.getChecklistByOS(id),
     Database.getFotosByOS(id),
     Database.getCondominioById(os.condominio_id),
     Database.getContatosByCondominio(os.condominio_id),
     Database.getAuditLogsByEntidade('os', id),
     vinculosDaOS(os, session),
+    // Retorno: as fotos da visita anterior (a bomba antes de sair) servem de referência na reinstalação.
+    os.tipo_vinculo === 'retorno' && os.os_origem_id ? Database.getFotosByOS(os.os_origem_id) : Promise.resolve([]),
+    os.tecnicos_apoio?.length ? Database.getUsers() : Promise.resolve([]),
   ]);
   const semHistorico = isScopedToOwnCondominio(session.role) || !(await podeVerOS(session, os)) ||
-    (isTecnico(session.role) && !podeOperarOS(session, os));
+    (isTecnico(session.role) && !podeOperarOS(session, os) && !tecnicoApoiaOS(session.id, os));
   const dono = os.tecnico_id ? await Database.getUserById(os.tecnico_id) : null;
   // Contrato do condomínio só pro escritório; auditoria (logs) não vai pro
   // síndico — ele vê a OS pelo Painel, não o histórico interno.
@@ -71,6 +77,11 @@ export async function GET(request: NextRequest, context: RouteContext) {
     // pra tela escrever "Ana (secretária) trocou o técnico de Yuri para Mateus".
     pessoas: semHistorico ? [] : await pessoasDoHistorico(logs, os.tecnico_id),
     vinculos,
+    // Fotos da OS de origem (só retorno) e nomes dos técnicos de apoio (não vão pro síndico).
+    fotos_origem: fotosDaOrigem,
+    apoio: isScopedToOwnCondominio(session.role)
+      ? []
+      : usuarios.filter((u) => os.tecnicos_apoio?.includes(u.id)).map((u) => ({ id: u.id, nome: u.nome })),
     // Nome do técnico responsável: o técnico que lê a OS de outro precisa dele (faixa "OS de ...").
     tecnico_nome: dono?.nome ?? null,
   });
@@ -101,7 +112,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const body = lido.corpo ?? {};
     const {
       a_caminho, finalizar, cancelar, motivo, assinatura_zelador, assinatura_tecnico,
-      assinatura_zelador_nome, assinatura_zelador_documento, ...rest
+      assinatura_zelador_nome, assinatura_zelador_documento, precisa_voltar, pronto_reinstalar, ...rest
     } = body;
 
     // Cancelar: gestor e secretária, com motivo. Passa por Database.cancelarOS (nota na
@@ -173,6 +184,28 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (camposDeCampo.length > 0 && !podeOperarOS(session, original)) {
       return NextResponse.json({ error: 'Assuma a OS antes de registrar a chegada ou mexer nela.' }, { status: 403 });
     }
+    // "Precisa voltar" (retirada/reinstalação, aguardando peça): só junto com
+    // finalizar. Os equipamentos escolhidos têm que estar na lista da OS.
+    let precisaVoltar: PrecisaVoltar | null = null;
+    if (precisa_voltar !== undefined && precisa_voltar !== null) {
+      if (!finalizar) return NextResponse.json({ error: '"Precisa voltar" só vale ao finalizar a OS.' }, { status: 400 });
+      const lida = lerPrecisaVoltar(precisa_voltar, hojeISO());
+      if (!lida.ok) return NextResponse.json({ error: lida.erro }, { status: 400 });
+      const doChecklist = (await Database.getChecklistByOS(id)).flatMap((i) => (i.equipamento_id ? [i.equipamento_id] : []));
+      const estranho = equipamentoForaDaOS(lida.valor.equipamentos, doChecklist);
+      if (estranho) return NextResponse.json({ error: 'Um dos equipamentos do retorno não está na lista desta OS.' }, { status: 400 });
+      precisaVoltar = lida.valor;
+    }
+    // "Pronto para reinstalar": só o escritório, só retorno ainda aguardando. Tira a flag
+    // junto com o resto do PATCH (data e técnico do mesmo corpo seguem o caminho normal da agenda).
+    if (pronto_reinstalar) {
+      if (!isEscritorio(session.role)) {
+        return NextResponse.json({ error: 'Só o escritório marca a OS como pronta para reinstalar.' }, { status: 403 });
+      }
+      if (!estaAguardando(original)) {
+        return NextResponse.json({ error: 'Esta OS não está aguardando peça ou conserto.' }, { status: 409 });
+      }
+    }
     // Finalizar de novo uma OS já finalizada (a fila offline reenvia quando a
     // resposta se perdeu): 200 com a OS, sem refazer PDF nem avisos. Cancelada: 409.
     // `finalizado_em` (hora do toque sem sinal) vale se for plausível (hora-campo.ts).
@@ -180,7 +213,20 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     if (finalizar) {
       const av = avaliarFinalizar(original, session);
       if (av === 'ja_finalizada') {
-        return NextResponse.json({ success: true, os: osParaPapel(session.role, original), repetido: true });
+        // Se a primeira tentativa finalizou mas não chegou a criar o retorno, a repetição completa;
+        // se o retorno já existe, devolve o mesmo (nunca cria dois).
+        let retorno;
+        if (precisaVoltar) {
+          try {
+            retorno = (await criarOSRetorno(original, precisaVoltar, session.name)).os;
+          } catch (e) {
+            console.error('Erro ao criar a OS de retorno (repetição):', e);
+          }
+        }
+        return NextResponse.json({
+          success: true, os: osParaPapel(session.role, original), repetido: true,
+          ...(retorno ? { retorno: { id: retorno.id, aguardando: retorno.aguardando ?? null } } : {}),
+        });
       }
       if (av === 'cancelada') return NextResponse.json({ error: 'Esta OS foi cancelada.' }, { status: 409 });
       saidaEm = horaDeCampoValida(rest.finalizado_em, Date.now(), pisoDaOS(original)) ?? undefined;
@@ -224,6 +270,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       'solicitante_nome', 'solicitante_telefone', 'descricao_problema',
     ] as const) {
       if (rest[f] !== undefined) updates[f] = rest[f];
+    }
+    if (pronto_reinstalar) {
+      updates.aguardando = null;
+      updates.previsao_retorno = null;
     }
     // tecnico_id vazio = desatribuir (o <select> manda ''; a coluna é UUID).
     if (updates.tecnico_id === '') updates.tecnico_id = null;
@@ -355,6 +405,21 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
       if (!os) return NextResponse.json({ error: 'OS não encontrada.' }, { status: 404 });
 
+      // Retorno (retirada/reinstalação): a OS de retorno nasce junto com a finalização,
+      // antes do PDF (que cita "Precisa voltar"). Falha aqui não desfaz a finalização:
+      // o aviso volta na resposta e o técnico pode repetir (não duplica).
+      let retornoCriado: { id: string; aguardando: string | null } | undefined;
+      let retornoErro: string | undefined;
+      if (precisaVoltar) {
+        try {
+          const r = await criarOSRetorno(os, precisaVoltar, session.name);
+          retornoCriado = { id: r.os.id, aguardando: r.os.aguardando ?? null };
+        } catch (e) {
+          console.error('Erro ao criar a OS de retorno:', e);
+          retornoErro = 'OS finalizada, mas não foi possível criar a OS de retorno. Avise o escritório.';
+        }
+      }
+
       // Geração automática do PDF ao finalizar (PRD — Must). A OS já está
       // finalizada nesta altura: uma falha aqui (ex.: foto corrompida) não
       // pode desfazer a finalização, só fica sem o PDF pra tentar de novo.
@@ -370,7 +435,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         if (condominio) {
           const buffer = await generateOsPdf({
             os, condominio, checklist, fotos, tecnico,
-            origem: vinculos.origem, corretivas: vinculos.corretivas, equipamento: vinculos.equipamento,
+            origem: vinculos.origem, corretivas: vinculos.corretivas, retornos: vinculos.retornos, equipamento: vinculos.equipamento,
           });
           const pdf_url = saveOsPdfBuffer(buffer, id);
           os = (await Database.updateOS(id, { pdf_url })) ?? os;
@@ -383,7 +448,10 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       await registrarChegada(os);
       notifyN8n('os_finalizada', os);
       await avisarCondominio(os, 'finalizada');
-      return NextResponse.json({ success: true, os: osParaPapel(session.role, os), ...(pdfError ? { pdfError } : {}) });
+      return NextResponse.json({
+        success: true, os: osParaPapel(session.role, os), ...(pdfError ? { pdfError } : {}),
+        ...(retornoCriado ? { retorno: retornoCriado } : {}), ...(retornoErro ? { retornoErro } : {}),
+      });
     }
 
     const os = await Database.updateOS(id, updates);
@@ -394,6 +462,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         detalhe: { de: original.status, para: updates.status, ip: getClientIp(request) },
       });
       if (os) notifyN8n('os_status_changed', os, { de: original.status });
+    }
+    if (os && pronto_reinstalar) {
+      await Database.createAuditLog({
+        entidade: 'os', entidade_id: id, acao: 'PRONTO_REINSTALAR', ator: session.name,
+        detalhe: { aguardando: original.aguardando ?? null, desde: original.aguardando_desde ?? null },
+      });
     }
     if (os && reagendadaNaChegada) {
       await Database.createAuditLog({

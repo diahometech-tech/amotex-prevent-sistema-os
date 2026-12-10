@@ -14,6 +14,9 @@ export type AmotexEvent =
   | 'os_finalizada'
   | 'os_corretiva_aberta'
   | 'os_corretiva_assumida'
+  | 'os_retorno_criada'
+  | 'os_ajuda_solicitada'
+  | 'os_apoio_chamado'
   | 'email_enviar'
   | 'alerta_recebido'
   | 'escalonamento_sem_ack';

@@ -1,5 +1,6 @@
 'use client';
 
+import { sufixoPausa, usePausasEquipe } from '@/lib/usePausasEquipe';
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, ModalHeader } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
@@ -15,7 +16,7 @@ import { HistoricoCondominio } from '@/components/os/HistoricoCondominio';
 import { useAmxUser } from '@/components/layout/AppShell';
 import { avaliarAssumirOS, isEscritorio, podeAbrirOS, podeAgendarOS, podeApagarOS, podeCancelarOS, podeEditarComoChegar, podeEditarContatoEmCampo, podeEditarEquipamento, podeMarcarACaminho, podeOperarCampo, podeVerLocalizacao, podeVerModulo } from '@/lib/roles';
 import { computeOsPrioridade, OS_STATUS_LABELS, OS_TIPO_LABELS } from '@/lib/os-priority';
-import { formatarDataCurta } from '@/lib/os-agenda';
+import { formatarDataCurta, hojeISO } from '@/lib/os-agenda';
 import { textoChegada, slaChegada, fmtHora } from '@/lib/os-sla';
 import { linkMapaCoordenadas, textoPrecisao } from '@/lib/localizacao';
 import { obterLocalizacao, corpoComLocalizacao, pedirLocalizacao, type ResultadoPedido } from '@/lib/localizacao-cliente';
@@ -36,6 +37,11 @@ import type { VinculosOS } from '@/lib/os-vinculos';
 import { Icon } from '@/components/ui/Icon';
 import { AcompanharTecnico } from '@/components/mapa/AcompanharTecnico';
 import { CompartilharLocalizacao } from '@/components/mapa/CompartilharLocalizacao';
+import { PrecisaVoltar, PRECISA_VOLTAR_VAZIO, corpoDoEstado, type EstadoPrecisaVoltar } from '@/components/os/PrecisaVoltar';
+import { RetornoBox } from '@/components/os/RetornoBox';
+import { AjudaBox } from '@/components/os/AjudaBox';
+import { ehRetorno, lerPrecisaVoltar } from '@/lib/os-retorno';
+import { tecnicoApoiaOS } from '@/lib/roles';
 
 // Pedido direto (com sinal). Sem resposta em `ms` ou com a rede caída devolve
 // null — quem chamou então guarda a ação na fila, que repete sem duplicar.
@@ -107,10 +113,16 @@ export function OSModal({
   const [historico, setHistorico] = useState<AuditLog[]>([]);
   const [pessoas, setPessoas] = useState<PessoaHistorico[]>([]);
   const [vinculos, setVinculos] = useState<VinculosOS | null>(null);
+  // Retirada e reinstalação: "Precisa voltar" marcado na finalização, fotos da visita anterior
+  // (OS de retorno) e técnicos de apoio (nomes) desta OS.
+  const [voltar, setVoltar] = useState<EstadoPrecisaVoltar>(PRECISA_VOLTAR_VAZIO);
+  const [fotosOrigem, setFotosOrigem] = useState<Foto[]>([]);
+  const [apoio, setApoio] = useState<{ id: string; nome: string }[]>([]);
   // Endereço e contatos do local (bloco "Local": mapa e ligar).
   const [condominio, setCondominio] = useState<Partial<Condominio> | null>(null);
   const [contatos, setContatos] = useState<Contato[]>([]);
   const [tecnicos, setTecnicos] = useState<{ id: string; nome: string }[]>([]);
+  const pausasEquipe = usePausasEquipe();
 
   const [uploadingMomento, setUploadingMomento] = useState<'antes' | 'depois' | null>(null);
   const [savingSignature, setSavingSignature] = useState<'tecnico' | 'zelador' | null>(null);
@@ -155,6 +167,8 @@ export function OSModal({
         if ((e.tipo === 'assinatura_enviada' || e.tipo === 'chegada_enviada' || e.tipo === 'a_caminho_enviado' || e.tipo === 'finalizar_enviado') && e.os.id === osId) {
           setOs(e.os);
           onChangedRef.current(e.os);
+          // Finalizou com "Precisa voltar" sem sinal: agora a OS de retorno existe, recarrega os vínculos.
+          if (e.tipo === 'finalizar_enviado' && e.item.tipo === 'finalizar' && e.item.precisa_voltar) setRecarga((n) => n + 1);
         }
         if (e.tipo === 'mudou' || e.tipo === 'sessao_expirada' || e.item.os_id !== osId) return;
         if (e.tipo === 'checklist_item_enviado') {
@@ -206,6 +220,8 @@ export function OSModal({
           setHistorico(data.logs || []);
           setPessoas(data.pessoas || []);
           setVinculos(data.vinculos || null);
+          setFotosOrigem(data.fotos_origem || []);
+          setApoio(data.apoio || []);
           setCondominio(data.condominio || null);
           setContatos(data.contatos || []);
         } else {
@@ -265,7 +281,18 @@ export function OSModal({
   const pendencias = os ? pendenciasFinalizacaoComFila({ os, checklist, fotos, fila }) : [];
   const checklistView: ChecklistItemView[] = os ? aplicarPendentesNoChecklist(checklist, fila, os) : checklist;
   const campoLiberado = podeCampo && (!ehTecnico || os?.tecnico_id === user?.id);
-  const podeFinalizar = campoLiberado && !isClosed && pendencias.length === 0;
+  // "Precisa voltar": só vale preenchido direito (mesma regra que o servidor aplica).
+  const leituraVoltar = voltar.ativo ? lerPrecisaVoltar(corpoDoEstado(voltar), hojeISO()) : null;
+  const voltarInvalido = leituraVoltar !== null && !leituraVoltar.ok;
+  const podeFinalizar = campoLiberado && !isClosed && pendencias.length === 0 && !voltarInvalido;
+  const equipamentosDaOS = (() => {
+    const vistos = new Map<string, string>();
+    for (const i of checklist) if (i.equipamento_id && !vistos.has(i.equipamento_id)) vistos.set(i.equipamento_id, nomeEquipamentoDoItem(i.descricao));
+    return [...vistos].map(([id, nome]) => ({ id, nome }));
+  })();
+  // Técnico de apoio (não é o responsável): vê a OS, anexa foto e deixa nota.
+  const souApoio = ehTecnico && !!user && os?.tecnico_id !== user.id && !!os && tecnicoApoiaOS(user.id, os);
+  const podeFoto = campoLiberado || souApoio;
 
   // Cadastro do parque de máquinas na 1ª vistoria: o técnico cadastra o
   // equipamento aqui mesmo e o item "Inspecionar …" nasce no checklist.
@@ -520,11 +547,15 @@ export function OSModal({
     setBusyAction(true);
     setActionError('');
     const horaDoToque = new Date().toISOString();
+    const precisaVoltar = leituraVoltar?.ok ? leituraVoltar.valor : undefined;
     try {
       // Localização do celular na finalização (nunca trava: sem ela, finaliza igual).
       const localizacao = await obterLocalizacao();
       const guardar = () =>
-        enfileirar({ tipo: 'finalizar', os_id: osId, finalizado_em: horaDoToque, ...(localizacao ? { localizacao } : {}) });
+        enfileirar({
+          tipo: 'finalizar', os_id: osId, finalizado_em: horaDoToque,
+          ...(localizacao ? { localizacao } : {}), ...(precisaVoltar ? { precisa_voltar: precisaVoltar } : {}),
+        });
       if (await temPendenteDaOS()) {
         await guardar();
         return;
@@ -535,7 +566,11 @@ export function OSModal({
         {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ finalizar: true, finalizado_em: horaDoToque, ...corpoComLocalizacao('finalizacao', localizacao) }),
+          body: JSON.stringify({
+            finalizar: true, finalizado_em: horaDoToque,
+            ...(precisaVoltar ? { precisa_voltar: precisaVoltar } : {}),
+            ...corpoComLocalizacao('finalizacao', localizacao),
+          }),
         },
         45_000
       );
@@ -547,6 +582,8 @@ export function OSModal({
       if (res.ok && data.os) {
         setOs(data.os);
         onChanged(data.os);
+        if (data.retorno) setRecarga((n) => n + 1); // a OS de retorno nasceu: mostra o vínculo
+        if (data.retornoErro) setActionError(data.retornoErro);
       } else {
         setActionError(data.error || 'Falha ao finalizar OS.');
       }
@@ -834,7 +871,7 @@ export function OSModal({
                       <option value="">Não atribuído</option>
                       {tecnicos.map((t) => (
                         <option key={t.id} value={t.id}>
-                          {t.nome}
+                          {t.nome}{sufixoPausa(pausasEquipe, t.id)}
                         </option>
                       ))}
                     </Select>
@@ -847,7 +884,35 @@ export function OSModal({
               )
             )}
 
-            {vinculos?.origem && (
+            <RetornoBox
+              os={os}
+              vinculos={vinculos}
+              fotosOrigem={fotosOrigem}
+              podeLinkar={podeVerModulo(user?.role, 'os')}
+              podeAgendar={isEscritorio(user?.role)}
+              tecnicos={tecnicos}
+              onMudou={(nova) => {
+                setOs(nova);
+                onChanged(nova);
+                setRecarga((n) => n + 1);
+              }}
+            />
+
+            {user?.role !== 'sindico' && (
+              <AjudaBox
+                os={os}
+                usuario={user}
+                tecnicos={tecnicos}
+                apoio={apoio}
+                onMudou={(nova) => {
+                  setOs(nova);
+                  onChanged(nova);
+                  setRecarga((n) => n + 1);
+                }}
+              />
+            )}
+
+            {vinculos?.origem && !vinculos.eh_retorno && (
               podeVerModulo(user?.role, 'os') ? (
                 <a
                   href={`/?os=${vinculos.origem.id}`}
@@ -883,6 +948,8 @@ export function OSModal({
                   setVinculos((v) => ({
                     origem: v?.origem ?? null,
                     equipamento: v?.equipamento ?? null,
+                    retornos: v?.retornos ?? [],
+                    eh_retorno: v?.eh_retorno ?? false,
                     corretivas: [...(v?.corretivas ?? []), nova],
                   }));
                   setAvisoMsg(aviso ? textoAviso(aviso) : null);
@@ -918,6 +985,22 @@ export function OSModal({
             )}
             {!isClosed && os.a_caminho_em && !os.entrada_em && isEscritorio(user?.role) && (
               <AcompanharTecnico osId={osId} paraEscritorio />
+            )}
+
+            {campoLiberado && !isClosed && (
+              <PrecisaVoltar
+                estado={voltar}
+                onChange={(novo) =>
+                  setVoltar(
+                    novo.ativo && !voltar.ativo && novo.equipamentos.length === 0 && os.equipamento_id
+                      ? { ...novo, equipamentos: [os.equipamento_id] }
+                      : novo
+                  )
+                }
+                equipamentos={equipamentosDaOS}
+                erro={voltarInvalido && leituraVoltar && !leituraVoltar.ok ? leituraVoltar.erro : null}
+                disabled={busyAction}
+              />
             )}
 
             {campoLiberado && !isClosed && (
@@ -1046,7 +1129,7 @@ export function OSModal({
                   fotos={fotos.filter((f) => f.momento === 'antes' && !f.equipamento_id)}
                   pendentes={fotosPendentes.filter((p) => p.momento === 'antes' && !p.equipamento_id)}
                   onUpload={(file) => uploadFoto('antes', file)}
-                  disabled={!campoLiberado || isClosed}
+                  disabled={!podeFoto || isClosed}
                   busy={uploadingMomento === 'antes'}
                   onRemover={podeRemoverFoto ? setFotoParaRemover : undefined}
                 />
@@ -1055,7 +1138,7 @@ export function OSModal({
                   fotos={fotos.filter((f) => f.momento === 'depois' && !f.equipamento_id)}
                   pendentes={fotosPendentes.filter((p) => p.momento === 'depois' && !p.equipamento_id)}
                   onUpload={(file) => uploadFoto('depois', file)}
-                  disabled={!campoLiberado || isClosed}
+                  disabled={!podeFoto || isClosed}
                   busy={uploadingMomento === 'depois'}
                   onRemover={podeRemoverFoto ? setFotoParaRemover : undefined}
                 />
@@ -1464,7 +1547,7 @@ function OsSummary({ os, mostrarCanal, finalizadaPendente }: { os: OS; mostrarCa
   const prioridade = computeOsPrioridade(os);
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Badge tone={os.tipo === 'corretiva' ? 'red' : 'info'}>{OS_TIPO_LABELS[os.tipo]}</Badge>
+      <Badge tone={os.tipo === 'corretiva' && !ehRetorno(os) ? 'red' : 'info'}>{ehRetorno(os) ? 'Retorno' : OS_TIPO_LABELS[os.tipo]}</Badge>
       {/* Um selo só de situação: encerrada mostra o status, não "Encerrada" + "Finalizada". */}
       {os.status !== 'finalizada' && os.status !== 'cancelada' && !finalizadaPendente && <Badge tone={prioridade.tone}>{prioridade.label}</Badge>}
       {finalizadaPendente ? (

@@ -22,7 +22,7 @@ export function nomeEquipamentoDoItem(descricao: string): string {
  * corretiva também não travam a finalização.
  */
 export function equipamentosObrigatorios<T extends Pick<ChecklistItem, 'equipamento_id'>>(
-  os: Pick<OS, 'tipo'> & { equipamento_id?: string },
+  os: Pick<OS, 'tipo'> & { equipamento_id?: string; retorno_equipamentos?: string[] | null },
   checklist: T[]
 ): (T & { equipamento_id: string })[] {
   const vistos = new Set<string>();
@@ -30,7 +30,8 @@ export function equipamentosObrigatorios<T extends Pick<ChecklistItem, 'equipame
   if (os.tipo !== 'corretiva') return itens;
   for (const item of checklist) {
     if (!item.equipamento_id || vistos.has(item.equipamento_id)) continue;
-    if (item.equipamento_id !== os.equipamento_id) continue;
+    // No retorno (retirada/reinstalação) todos os equipamentos escolhidos têm foto antes e depois.
+    if (item.equipamento_id !== os.equipamento_id && !os.retorno_equipamentos?.includes(item.equipamento_id)) continue;
     vistos.add(item.equipamento_id);
     itens.push(item as T & { equipamento_id: string });
   }
@@ -48,7 +49,10 @@ export function pendenciasFinalizacao({
   checklist,
   fotos,
 }: {
-  os: Pick<OS, 'tipo' | 'assinatura_tecnico_url' | 'assinatura_zelador_url' | 'assinatura_zelador_nome'> & { equipamento_id?: string };
+  os: Pick<OS, 'tipo' | 'assinatura_tecnico_url' | 'assinatura_zelador_url' | 'assinatura_zelador_nome'> & {
+    equipamento_id?: string;
+    retorno_equipamentos?: string[] | null;
+  };
   checklist: Pick<ChecklistItem, 'obrigatorio' | 'concluido' | 'equipamento_id' | 'descricao'>[];
   fotos: Pick<Foto, 'momento' | 'equipamento_id'>[];
 }): string[] {

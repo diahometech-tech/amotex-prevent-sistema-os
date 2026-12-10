@@ -10,8 +10,11 @@ import { EmptyState, Spinner } from '@/components/ui/EmptyState';
 import { Modal, ModalHeader } from '@/components/ui/Modal';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
 import { OSModal } from '@/components/os/OSModal';
+import { PausaTecnico } from '@/components/os/PausaTecnico';
+import { CadastroRapidoCondominio } from '@/components/cadastro/CadastroRapidoCondominio';
+import { sufixoPausa, usePausasEquipe } from '@/lib/usePausasEquipe';
 import { CondominioSelect } from '@/components/cadastro/CondominioSelect';
-import { isEscritorio, podeAbrirOS } from '@/lib/roles';
+import { isEscritorio, podeAbrirOS, podeCadastrarCondominioRapido } from '@/lib/roles';
 import { compararPorPrioridade, computeOsPrioridade, OS_STATUS_LABELS, type OsPrioridade } from '@/lib/os-priority';
 import { formatarDataCurta, hojeISO } from '@/lib/os-agenda';
 import { slaChegada } from '@/lib/os-sla';
@@ -23,12 +26,25 @@ import { enderecoCompleto, enderecoCurto } from '@/lib/endereco';
 import type { Condominio, OS, OsStatus, OsTipo } from '@/lib/db';
 import { Icon } from '@/components/ui/Icon';
 import { NovidadesCard } from '@/components/layout/NovidadesCard';
+import { ROTULO_AGUARDANDO, ehRetorno, estaAguardando, ordenarAguardando, previsaoVencida, tempoAguardando } from '@/lib/os-retorno';
+import { ajudaAbertaNaOS, ehApoioDoTecnico } from '@/lib/os-ajuda';
 
 // Os 3 níveis do campo manual os.prioridade (distinto de OsPrioridade, a
 // escala visual de 4 níveis calculada em src/lib/os-priority.ts).
 type OsPrioridadeManual = NonNullable<OS['prioridade']>;
 
-type StatusFiltro = 'ativas' | OsStatus | 'todas';
+// 'aguardando' = retornos esperando peça/conserto; 'ajuda' = pedidos de ajuda abertos
+// (os dois são do gestor/secretária, mas o técnico também pode olhar).
+type StatusFiltro = 'ativas' | OsStatus | 'todas' | 'aguardando' | 'ajuda';
+
+function passaSituacao(os: OS, filtro: StatusFiltro): boolean {
+  const encerrada = os.status === 'finalizada' || os.status === 'cancelada';
+  if (filtro === 'todas') return true;
+  if (filtro === 'ativas') return !encerrada;
+  if (filtro === 'aguardando') return estaAguardando(os);
+  if (filtro === 'ajuda') return ajudaAbertaNaOS(os);
+  return os.status === filtro;
+}
 // Só para o técnico (25/11): ele vê todas as OS e filtra as dele ou as livres.
 type ResponsavelFiltro = 'todas' | 'minhas' | 'sem_tecnico';
 
@@ -143,11 +159,10 @@ function OsListContent() {
   const filtradas = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     return oss.filter((os) => {
-      if (statusFiltro === 'ativas' && (os.status === 'finalizada' || os.status === 'cancelada')) return false;
-      if (statusFiltro !== 'ativas' && statusFiltro !== 'todas' && os.status !== statusFiltro) return false;
+      if (!passaSituacao(os, statusFiltro)) return false;
       if (tipoFiltro !== 'todos' && os.tipo !== tipoFiltro) return false;
       if (condominioFiltro !== 'todos' && os.condominio_id !== condominioFiltro) return false;
-      if (ehTecnico && responsavelFiltro === 'minhas' && os.tecnico_id !== user?.id) return false;
+      if (ehTecnico && responsavelFiltro === 'minhas' && os.tecnico_id !== user?.id && !ehApoioDoTecnico(os, user?.id)) return false;
       if (ehTecnico && responsavelFiltro === 'sem_tecnico' && os.tecnico_id) return false;
       if (termo) {
         const alvo = `${condominioNome(os.condominio_id)} ${enderecos.get(os.condominio_id)?.completo || ''} ${tecnicoNome(os.tecnico_id) || ''} ${os.observacao || ''}`.toLowerCase();
@@ -157,7 +172,13 @@ function OsListContent() {
     });
   }, [oss, statusFiltro, tipoFiltro, condominioFiltro, responsavelFiltro, ehTecnico, user?.id, busca, condominioNome, enderecos, tecnicoNome]);
 
-  const ordenadas = useMemo(() => [...filtradas].sort(compararPorPrioridade), [filtradas]);
+  // Aguardando peça/conserto: quem espera há mais tempo primeiro. O resto, por prioridade.
+  const ordenadas = useMemo(
+    () => (statusFiltro === 'aguardando' ? ordenarAguardando(filtradas) : [...filtradas].sort(compararPorPrioridade)),
+    [filtradas, statusFiltro]
+  );
+  const totalAguardando = useMemo(() => oss.filter((o) => estaAguardando(o)).length, [oss]);
+  const totalAjuda = useMemo(() => oss.filter((o) => ajudaAbertaNaOS(o)).length, [oss]);
   const listaRef = useRef<HTMLDivElement>(null);
   const paginacao = usePaginacao(ordenadas, {
     chave: 'os',
@@ -177,12 +198,9 @@ function OsListContent() {
   // "Finalizadas"...): é recalculado da própria lista, então muda sozinho ao
   // criar, assumir, mudar o status ou finalizar uma OS, sem recarregar a página.
   const doFiltroDeSituacao = oss.filter((o) =>
-    (!ehTecnico || responsavelFiltro === 'todas' || (responsavelFiltro === 'minhas' ? o.tecnico_id === user?.id : !o.tecnico_id)) &&
-    (statusFiltro === 'todas'
-      ? true
-      : statusFiltro === 'ativas'
-        ? o.status !== 'finalizada' && o.status !== 'cancelada'
-        : o.status === statusFiltro)
+    (!ehTecnico || responsavelFiltro === 'todas' ||
+      (responsavelFiltro === 'minhas' ? o.tecnico_id === user?.id || ehApoioDoTecnico(o, user?.id) : !o.tecnico_id)) &&
+    passaSituacao(o, statusFiltro)
   );
   const FILTROS_TIPO: { value: OsTipo | 'todos'; label: string; count: number }[] = [
     { value: 'todos', label: 'Todas', count: doFiltroDeSituacao.length },
@@ -201,6 +219,7 @@ function OsListContent() {
   return (
     <div className="flex-1 flex flex-col min-h-0">
       <NovidadesCard />
+      <PausaTecnico />
       {/* TOPBAR */}
       <div className="px-4 sm:px-8 pt-6 pb-4 border-b border-amx-line">
         <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -280,6 +299,10 @@ function OsListContent() {
             {(
               [
                 ['ativas', 'Em aberto'],
+                // Retornos esperando peça/conserto e pedidos de ajuda só aparecem quando há algum
+                // (ou quando já está nesse filtro, para não sumir o botão na hora).
+                ...(totalAguardando > 0 || statusFiltro === 'aguardando' ? [['aguardando', `Aguardando peça · ${totalAguardando}`] as [StatusFiltro, string]] : []),
+                ...(totalAjuda > 0 || statusFiltro === 'ajuda' ? [['ajuda', `Pediram ajuda · ${totalAjuda}`] as [StatusFiltro, string]] : []),
                 ['finalizada', 'Finalizadas'],
                 ['cancelada', 'Canceladas'],
                 ['todas', 'Todas'],
@@ -345,6 +368,7 @@ function OsListContent() {
                 condominioNome={condominioNome(os.condominio_id)}
                 endereco={enderecos.get(os.condominio_id)?.curto}
                 tecnicoNome={tecnicoNome(os.tecnico_id)}
+                souApoio={ehTecnico && os.tecnico_id !== user?.id && ehApoioDoTecnico(os, user?.id)}
                 onClick={() => setSelectedOsId(os.id)}
               />
             ))}
@@ -358,6 +382,7 @@ function OsListContent() {
           condominios={condominios}
           tecnicos={tecnicos}
           onClose={() => setShowCreate(false)}
+          onCondominioCriado={(c) => setCondominios((prev) => [...prev, c])}
           onCreated={(os, aviso) => {
             setShowCreate(false);
             setOss((prev) => [os, ...prev]);
@@ -416,12 +441,14 @@ function OsRow({
   condominioNome,
   endereco,
   tecnicoNome,
+  souApoio,
   onClick,
 }: {
   os: OS;
   condominioNome: string;
   endereco?: string;
   tecnicoNome?: string;
+  souApoio?: boolean;
   onClick: () => void;
 }) {
   const prioridade = computeOsPrioridade(os);
@@ -447,7 +474,16 @@ function OsRow({
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-sm font-semibold text-white truncate">{condominioNome}</p>
           {os.origem === 'hermes_automatica' && <Badge tone="navy"><span className="inline-flex items-center gap-1"><Icon name="sensor" size={12} />Automática</span></Badge>}
+          {ehRetorno(os) && <Badge tone="info">Retorno</Badge>}
+          {souApoio && <Badge tone="info">Apoio</Badge>}
+          {ajudaAbertaNaOS(os) && <Badge tone="warning">Pediu ajuda</Badge>}
         </div>
+        {estaAguardando(os) && os.aguardando && (
+          <p className={`text-[11px] mt-0.5 font-semibold ${previsaoVencida(os.previsao_retorno, hojeISO()) ? 'text-amx-red-hover' : 'text-amx-amber'}`}>
+            {ROTULO_AGUARDANDO[os.aguardando]} {tempoAguardando(os.aguardando_desde ?? os.criado_em)}
+            {os.previsao_retorno ? ` · previsão ${formatarDataCurta(os.previsao_retorno)}${previsaoVencida(os.previsao_retorno, hojeISO()) ? ' (vencida)' : ''}` : ''}
+          </p>
+        )}
         {endereco && <p className="text-xs text-amx-muted truncate mt-0.5">{endereco}</p>}
         {(os.descricao_problema || os.observacao) && (
           <p className="text-xs text-amx-muted truncate mt-0.5">{os.descricao_problema || os.observacao}</p>
@@ -508,13 +544,17 @@ function NovaOsForm({
   tecnicos,
   onClose,
   onCreated,
+  onCondominioCriado,
 }: {
   condominios: Condominio[];
   tecnicos: TecnicoLite[];
   onClose: () => void;
   onCreated: (os: OS, aviso?: ResultadoAviso) => void;
+  /** Técnico cadastrou um condomínio novo aqui: a lista da tela entra o novo. */
+  onCondominioCriado?: (c: Condominio) => void;
 }) {
   const user = useAmxUser();
+  const pausasEquipe = usePausasEquipe();
   const ehTecnico = user?.role === 'tecnico';
   const [condominioId, setCondominioId] = useState(condominios[0]?.id || '');
   const [tipo, setTipo] = useState<OsTipo>('preventiva');
@@ -530,6 +570,14 @@ function NovaOsForm({
   const [descricaoProblema, setDescricaoProblema] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // Técnico: "Não achou? Cadastrar condomínio" troca o formulário pelo cadastro rápido.
+  const [cadastrando, setCadastrando] = useState(false);
+  const [nomeBuscado, setNomeBuscado] = useState('');
+  const podeCadastrar = podeCadastrarCondominioRapido(user?.role);
+  const abrirCadastro = (termo: string) => {
+    setNomeBuscado(termo);
+    setCadastrando(true);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -577,6 +625,30 @@ function NovaOsForm({
     }
   };
 
+  if (cadastrando) {
+    return (
+      <>
+        <ModalHeader title="Cadastrar condomínio novo" onClose={() => setCadastrando(false)} />
+        <div className="p-5">
+          <CadastroRapidoCondominio
+            existentes={condominios}
+            nomeInicial={nomeBuscado}
+            onCancelar={() => setCadastrando(false)}
+            onEscolherExistente={(id) => {
+              setCondominioId(id);
+              setCadastrando(false);
+            }}
+            onCriado={(c) => {
+              onCondominioCriado?.(c);
+              setCondominioId(c.id);
+              setCadastrando(false);
+            }}
+          />
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <ModalHeader title="Nova Ordem de Serviço" onClose={onClose} />
@@ -587,7 +659,12 @@ function NovaOsForm({
           <p className="text-[13px] text-amx-muted">
             Você ainda não tem OS em nenhum condomínio. Peça ao escritório para abrir a OS.
           </p>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            {podeCadastrar && (
+              <Button type="button" onClick={() => abrirCadastro('')}>
+                Cadastrar condomínio novo
+              </Button>
+            )}
             <Button type="button" variant="secondary" onClick={onClose}>
               Fechar
             </Button>
@@ -596,7 +673,12 @@ function NovaOsForm({
       ) : (
       <form onSubmit={handleSubmit} className="p-5 flex flex-col gap-4">
         <Field label="Condomínio" required>
-          <CondominioSelect condominios={condominios} valor={condominioId} onChange={setCondominioId} />
+          <CondominioSelect
+            condominios={condominios}
+            valor={condominioId}
+            onChange={setCondominioId}
+            onCadastrarNovo={podeCadastrar ? abrirCadastro : undefined}
+          />
         </Field>
         <Field label="Tipo" required>
           <Select value={tipo} onChange={(e) => setTipo(e.target.value as OsTipo)}>
@@ -653,7 +735,7 @@ function NovaOsForm({
               <option value="">Não atribuído</option>
               {tecnicos.map((t) => (
                 <option key={t.id} value={t.id}>
-                  {t.nome}
+                  {t.nome}{sufixoPausa(pausasEquipe, t.id)}
                 </option>
               ))}
             </Select>

@@ -129,6 +129,17 @@ CREATE TABLE IF NOT EXISTS os (
   assinatura_zelador_documento TEXT, -- RG/CPF livre, opcional
   assinatura_tecnico_url TEXT,
   pdf_url TEXT,
+  tipo_vinculo TEXT, -- 'retorno' = OS de retorno (retirada/reinstalação, aguardando peça); liga à origem por os_origem_id
+  aguardando TEXT, -- peca | conserto | outro; limpo quando o gestor marca "pronto para reinstalar"
+  aguardando_desde TIMESTAMPTZ,
+  previsao_retorno DATE,
+  retorno_equipamentos TEXT[], -- ids dos equipamentos envolvidos no retorno
+  ajuda_pedida_em TIMESTAMPTZ, -- pedido de ajuda do técnico (um por vez)
+  ajuda_motivo TEXT,
+  ajuda_obs TEXT,
+  ajuda_atendida_em TIMESTAMPTZ,
+  ajuda_atendida_por TEXT,
+  tecnicos_apoio TEXT[], -- ids dos técnicos de apoio (veem e anexam foto/nota; quem finaliza é o responsável)
   criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
@@ -206,6 +217,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_equipamento_client_id ON equipamento(condo
 ALTER TABLE checklist_item ADD COLUMN IF NOT EXISTS client_id TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_checklist_client_id ON checklist_item(os_id, client_id) WHERE client_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_os_origem ON os(os_origem_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_os_retorno_unico ON os(os_origem_id) WHERE tipo_vinculo = 'retorno' AND status <> 'cancelada';
 CREATE INDEX IF NOT EXISTS idx_escalonamento_alerta ON escalonamento(alerta_id);
 
 -- Região do condomínio (22/11): agrupa o planejamento e a rota do dia. Opcional.
@@ -227,6 +239,25 @@ CREATE TABLE IF NOT EXISTS plantao_escala (
 );
 CREATE INDEX IF NOT EXISTS idx_plantao_escala_periodo ON plantao_escala(inicio, fim);
 
+-- Rota flexível (dez/2026): ponto de saída "de casa" do técnico e, por técnico e
+-- dia, de onde a rota parte e a ordem manual das paradas (ids de condomínio).
+-- Sem linha em rota_dia = parte da base e a ordem é por proximidade.
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_rotulo TEXT;
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_lat DOUBLE PRECISION;
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_lng DOUBLE PRECISION;
+CREATE TABLE IF NOT EXISTS rota_dia (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tecnico_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
+  data DATE NOT NULL,
+  partida_tipo TEXT NOT NULL DEFAULT 'base' CHECK (partida_tipo IN ('base','casa','condominio')),
+  partida_condominio_id UUID REFERENCES condominio(id) ON DELETE SET NULL,
+  ordem_manual TEXT[],
+  atualizado_por TEXT NOT NULL,
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_rota_dia_tecnico_data ON rota_dia(tecnico_id, data);
+CREATE INDEX IF NOT EXISTS idx_rota_dia_data ON rota_dia(data);
+
 -- Acompanhamento da rota do técnico (24/11): posição enviada pelo celular no
 -- trecho "a caminho" (hoje pelo navegador; o app Android usará o mesmo
 -- endpoint). Só a última é exibida; as com mais de 7 dias são apagadas ao
@@ -243,6 +274,20 @@ CREATE TABLE IF NOT EXISTS os_posicao (
 CREATE INDEX IF NOT EXISTS idx_os_posicao_os ON os_posicao(os_id, registrado_em DESC);
 CREATE INDEX IF NOT EXISTS idx_os_posicao_registrado ON os_posicao(registrado_em);
 
+-- Pausa do técnico (10/12): almoço com saldo diário (src/lib/pausa.ts).
+-- Uma pausa aberta (fim nulo) por técnico.
+CREATE TABLE IF NOT EXISTS pausa_tecnico (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tecnico_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
+  inicio TIMESTAMPTZ NOT NULL,
+  fim TIMESTAMPTZ,
+  tipo TEXT NOT NULL DEFAULT 'almoco',
+  aviso_fim_em TIMESTAMPTZ,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_pausa_tecnico_inicio ON pausa_tecnico(tecnico_id, inicio DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS ux_pausa_tecnico_aberta ON pausa_tecnico(tecnico_id) WHERE fim IS NULL;
+
 -- Localização do condomínio no mapa (destino da estimativa de chegada).
 -- origem: 'chegada' (gravada pela primeira chegada com boa precisão) | 'manual'.
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS lat DOUBLE PRECISION;
@@ -252,6 +297,10 @@ ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_em TIMESTAMPTZ;
 
 -- Como chegar (texto livre, até 500): editado também pelo técnico.
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS como_chegar TEXT;
+
+-- Cadastro rápido pelo técnico (10/12): pendente até o escritório revisar.
+ALTER TABLE condominio ADD COLUMN IF NOT EXISTS pendente_revisao BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE condominio ADD COLUMN IF NOT EXISTS cadastrado_por TEXT;
 
 -- Monitor de erros (30/11): erros do servidor e das telas, um registro por
 -- assinatura (origem + rota sem ids + mensagem sem números). Repetir o erro só

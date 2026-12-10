@@ -18,6 +18,27 @@ export const TODOS_OS_PERFIS: UserRole[] = ['admin', 'secretaria', 'tecnico', 's
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: '2026-12-10-pausa-e-cadastro-rapido-tecnico',
+    data: '2026-12-10',
+    titulo: 'Pausa de almoço e cadastro rápido de condomínio',
+    itens: [
+      'Nova faixa Pausa de almoço no topo da tela inicial e da Minha rota: 60 minutos por dia, que você pode dividir. Toque em Pausar (almoço) e, na volta, em Voltar ao trabalho. Quando acabar, você recebe o aviso Sua pausa acabou.',
+      'Não dá para pausar com OS em andamento. Sem sinal, o toque fica guardado e sobe sozinho.',
+      'Chegou num condomínio que não está no sistema? Na busca, toque em Não achou? Cadastrar condomínio (ou em Condomínios, + Cadastrar condomínio novo). O sistema mostra os parecidos antes de salvar. Veja em Ajuda.',
+    ],
+    perfis: ['tecnico'],
+  },
+  {
+    id: '2026-12-10-pausa-e-revisar-condominio-escritorio',
+    data: '2026-12-10',
+    titulo: 'Pausa dos técnicos e condomínios para revisar',
+    itens: [
+      'Em Rotas, o quadro Pausas dos técnicos hoje mostra quem está em pausa, quem estourou e quanto cada um usou. Na atribuição de OS, o técnico em pausa aparece com (em pausa) ao lado do nome.',
+      'Condomínio cadastrado pelo técnico no local entra com o selo Novo — revisar e você recebe um aviso. Em Condomínios, use o filtro Para revisar, complete os dados e toque em Revisado.',
+    ],
+    perfis: ['admin', 'secretaria'],
+  },
+  {
     id: '2026-12-10-modo-sem-sinal',
     data: '2026-12-10',
     titulo: 'Agora dá para trabalhar sem sinal',

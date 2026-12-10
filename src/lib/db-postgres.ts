@@ -6,7 +6,7 @@ type Pool = InstanceType<typeof import('pg').Pool>;
 import type {
   DbBackend, Condominio, Reservatorio, Contato, Equipamento, User, EventoAlerta,
   Alerta, Playbook, Escalonamento, OS, OsPosicao, ErroSistema, ChecklistItem, Foto, AuditLog, SessionLog,
-  Cobranca, AjusteValor, Reajuste, PlantaoEscala, PushInscricao,
+  Cobranca, AjusteValor, Reajuste, PlantaoEscala, PushInscricao, RotaDia, PausaTecnico,
 } from './db';
 import { defaultUsers, CONDOMINIO_CAMPOS_CADASTRO } from './db';
 
@@ -263,6 +263,21 @@ async function runSchemaMigration(): Promise<void> {
     ALTER TABLE os ADD COLUMN IF NOT EXISTS finalizacao_lat DOUBLE PRECISION;
     ALTER TABLE os ADD COLUMN IF NOT EXISTS finalizacao_lng DOUBLE PRECISION;
     ALTER TABLE os ADD COLUMN IF NOT EXISTS finalizacao_precisao_m DOUBLE PRECISION;
+    -- Retorno (retirada/reinstalação, aguardando peça) e pedir ajuda/apoio
+    -- (Lote 2). Só colunas novas, nulas nas linhas antigas.
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS tipo_vinculo TEXT;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS aguardando TEXT;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS aguardando_desde TIMESTAMPTZ;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS previsao_retorno DATE;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS retorno_equipamentos TEXT[];
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS ajuda_pedida_em TIMESTAMPTZ;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS ajuda_motivo TEXT;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS ajuda_obs TEXT;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS ajuda_atendida_em TIMESTAMPTZ;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS ajuda_atendida_por TEXT;
+    ALTER TABLE os ADD COLUMN IF NOT EXISTS tecnicos_apoio TEXT[];
+    -- Um retorno ativo por OS de origem: finalizar de novo (fila offline) nunca duplica.
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_os_retorno_unico ON os(os_origem_id) WHERE tipo_vinculo = 'retorno' AND status <> 'cancelada';
     -- Contato do condomínio ganha "gerente" e "portaria" (técnico cadastra em
     -- campo). Não depende do nome do constraint: se nenhum CHECK de papel já
     -- cita 'portaria', derruba os que citam papel e recria um só. Idempotente.
@@ -397,6 +412,36 @@ async function runSchemaMigration(): Promise<void> {
     );
     CREATE INDEX IF NOT EXISTS idx_os_posicao_os ON os_posicao(os_id, registrado_em DESC);
     CREATE INDEX IF NOT EXISTS idx_os_posicao_registrado ON os_posicao(registrado_em);
+    -- Rota flexível (dez/2026): de onde a rota do técnico parte em cada dia e a
+    -- ordem manual das paradas. Sem linha = parte da base, ordem por proximidade.
+    ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_rotulo TEXT;
+    ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_lat DOUBLE PRECISION;
+    ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_lng DOUBLE PRECISION;
+    CREATE TABLE IF NOT EXISTS rota_dia (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tecnico_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
+      data DATE NOT NULL,
+      partida_tipo TEXT NOT NULL DEFAULT 'base' CHECK (partida_tipo IN ('base','casa','condominio')),
+      partida_condominio_id UUID REFERENCES condominio(id) ON DELETE SET NULL,
+      ordem_manual TEXT[],
+      atualizado_por TEXT NOT NULL,
+      atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_rota_dia_tecnico_data ON rota_dia(tecnico_id, data);
+    CREATE INDEX IF NOT EXISTS idx_rota_dia_data ON rota_dia(data);
+
+    -- Pausa do técnico (10/12): almoço com saldo diário. Uma aberta (fim nulo) por técnico.
+    CREATE TABLE IF NOT EXISTS pausa_tecnico (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tecnico_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
+      inicio TIMESTAMPTZ NOT NULL,
+      fim TIMESTAMPTZ,
+      tipo TEXT NOT NULL DEFAULT 'almoco',
+      aviso_fim_em TIMESTAMPTZ,
+      criado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE INDEX IF NOT EXISTS idx_pausa_tecnico_inicio ON pausa_tecnico(tecnico_id, inicio DESC);
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_pausa_tecnico_aberta ON pausa_tecnico(tecnico_id) WHERE fim IS NULL;
     -- Novidades do sistema (25/11): quem já leu cada aviso. O conteúdo fica no código.
     CREATE TABLE IF NOT EXISTS novidade_lida (
       user_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
@@ -409,6 +454,9 @@ async function runSchemaMigration(): Promise<void> {
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_origem TEXT;
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_em TIMESTAMPTZ;
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS como_chegar TEXT;
+    -- Cadastro rápido pelo técnico (10/12): pendente até o escritório revisar.
+    ALTER TABLE condominio ADD COLUMN IF NOT EXISTS pendente_revisao BOOLEAN NOT NULL DEFAULT false;
+    ALTER TABLE condominio ADD COLUMN IF NOT EXISTS cadastrado_por TEXT;
     -- Monitor de erros (30/11): um registro por assinatura do erro; repetir só soma ocorrências.
     CREATE TABLE IF NOT EXISTS erro_sistema (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -465,6 +513,7 @@ export const pgBackend: DbBackend = {
     const ix = (k: string) => cols.indexOf(k);
     if (vals[ix('ativo')] === null) vals[ix('ativo')] = true;
     if (vals[ix('preventivas_por_mes')] === null) vals[ix('preventivas_por_mes')] = 1;
+    if (vals[ix('pendente_revisao')] === null) vals[ix('pendente_revisao')] = false;
     await q(`INSERT INTO condominio (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(',')})`, vals);
   },
   async updateCondominio(id, updates) {
@@ -654,7 +703,7 @@ export const pgBackend: DbBackend = {
     );
   },
   async updateUser(id, updates) {
-    const allowed = ['nome', 'login', 'papel', 'condominio_id', 'senha_hash', 'ativo', 'especialidade', 'telegram_chat_id', 'de_plantao', 'regioes_atuacao'];
+    const allowed = ['nome', 'login', 'papel', 'condominio_id', 'senha_hash', 'ativo', 'especialidade', 'telegram_chat_id', 'de_plantao', 'regioes_atuacao', 'partida_rotulo', 'partida_lat', 'partida_lng'];
     const { sets, vals } = buildSet(allowed, updates);
     if (sets.length === 0) return this.getUserById(id);
     vals.push(id);
@@ -763,13 +812,15 @@ export const pgBackend: DbBackend = {
   },
   async insertOS(os) {
     await q(
-      `INSERT INTO os (id, condominio_id, tipo, origem, alerta_id, status, prioridade, tecnico_id, entrada_em, saida_em, observacao, assinatura_zelador_url, assinatura_tecnico_url, pdf_url, criado_em, data_programada, solicitante_nome, solicitante_telefone, descricao_problema, os_origem_id, equipamento_id, canal_abertura)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+      `INSERT INTO os (id, condominio_id, tipo, origem, alerta_id, status, prioridade, tecnico_id, entrada_em, saida_em, observacao, assinatura_zelador_url, assinatura_tecnico_url, pdf_url, criado_em, data_programada, solicitante_nome, solicitante_telefone, descricao_problema, os_origem_id, equipamento_id, canal_abertura, tipo_vinculo, aguardando, aguardando_desde, previsao_retorno, retorno_equipamentos)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27)`,
       [os.id, os.condominio_id, os.tipo, os.origem, os.alerta_id ?? null, os.status, os.prioridade, os.tecnico_id ?? null,
        os.entrada_em ?? null, os.saida_em ?? null, os.observacao ?? null,
        os.assinatura_zelador_url ?? null, os.assinatura_tecnico_url ?? null, os.pdf_url ?? null, os.criado_em,
        os.data_programada ?? null, os.solicitante_nome ?? null, os.solicitante_telefone ?? null, os.descricao_problema ?? null,
-       os.os_origem_id ?? null, os.equipamento_id ?? null, os.canal_abertura ?? null]
+       os.os_origem_id ?? null, os.equipamento_id ?? null, os.canal_abertura ?? null,
+       os.tipo_vinculo ?? null, os.aguardando ?? null, os.aguardando_desde ?? null, os.previsao_retorno ?? null,
+       os.retorno_equipamentos ?? null]
     );
   },
   async updateOS(id, updates) {
@@ -781,6 +832,8 @@ export const pgBackend: DbBackend = {
       'a_caminho_em', 'a_caminho_por',
       'chegada_lat', 'chegada_lng', 'chegada_precisao_m',
       'finalizacao_lat', 'finalizacao_lng', 'finalizacao_precisao_m',
+      'aguardando', 'aguardando_desde', 'previsao_retorno', 'retorno_equipamentos',
+      'ajuda_pedida_em', 'ajuda_motivo', 'ajuda_obs', 'ajuda_atendida_em', 'ajuda_atendida_por', 'tecnicos_apoio',
     ];
     const { sets, vals } = buildSet(allowed, updates);
     if (sets.length === 0) return this.getOSById(id);
@@ -963,6 +1016,57 @@ export const pgBackend: DbBackend = {
     await q('UPDATE push_inscricao SET ultimo_uso_em = now() WHERE id = $1', [id]);
   },
 
+  // ----- Rota do técnico por dia -----
+  async getRotasDia(de, ate) {
+    const { rows } = await q('SELECT * FROM rota_dia WHERE data >= $1 AND data <= $2 ORDER BY data, tecnico_id', [de, ate]);
+    return rows.map(rotaDiaDaLinha);
+  },
+  async upsertRotaDia(r) {
+    const { rows } = await q(
+      `INSERT INTO rota_dia (id, tecnico_id, data, partida_tipo, partida_condominio_id, ordem_manual, atualizado_por, atualizado_em)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT (tecnico_id, data) DO UPDATE SET
+         partida_tipo = EXCLUDED.partida_tipo, partida_condominio_id = EXCLUDED.partida_condominio_id,
+         ordem_manual = EXCLUDED.ordem_manual, atualizado_por = EXCLUDED.atualizado_por, atualizado_em = EXCLUDED.atualizado_em
+       RETURNING *`,
+      [r.id, r.tecnico_id, r.data, r.partida_tipo, r.partida_condominio_id ?? null, r.ordem_manual ?? null, r.atualizado_por, r.atualizado_em]
+    );
+    return rotaDiaDaLinha(rows[0]);
+  },
+
+  // ----- Pausa do técnico -----
+  async insertPausa(p) {
+    // O índice único parcial garante UMA pausa aberta por técnico; se duas
+    // chamadas disputarem, a segunda cai aqui e a rota devolve a que existe.
+    await q('INSERT INTO pausa_tecnico (id, tecnico_id, inicio, fim, tipo, aviso_fim_em, criado_em) VALUES ($1,$2,$3,$4,$5,$6,$7)', [
+      p.id, p.tecnico_id, p.inicio, p.fim ?? null, p.tipo, p.aviso_fim_em ?? null, p.criado_em,
+    ]);
+  },
+  async getPausaAbertaDoTecnico(tecnicoId) {
+    const { rows } = await q('SELECT * FROM pausa_tecnico WHERE tecnico_id = $1 AND fim IS NULL', [tecnicoId]);
+    return rows[0] ? pausaDaLinha(rows[0]) : null;
+  },
+  async getPausasAbertas() {
+    const { rows } = await q('SELECT * FROM pausa_tecnico WHERE fim IS NULL');
+    return rows.map(pausaDaLinha);
+  },
+  async getPausasDesde(desdeIso, tecnicoId) {
+    const { rows } = tecnicoId
+      ? await q('SELECT * FROM pausa_tecnico WHERE tecnico_id = $2 AND (fim IS NULL OR inicio >= $1) ORDER BY inicio', [desdeIso, tecnicoId])
+      : await q('SELECT * FROM pausa_tecnico WHERE fim IS NULL OR inicio >= $1 ORDER BY inicio', [desdeIso]);
+    return rows.map(pausaDaLinha);
+  },
+  async updatePausa(id, updates) {
+    const { sets, vals } = buildSet(['fim', 'aviso_fim_em'], updates);
+    if (sets.length === 0) {
+      const { rows } = await q('SELECT * FROM pausa_tecnico WHERE id = $1', [id]);
+      return rows[0] ? pausaDaLinha(rows[0]) : null;
+    }
+    vals.push(id);
+    const { rows } = await q(`UPDATE pausa_tecnico SET ${sets.join(', ')} WHERE id = $${vals.length} RETURNING *`, vals);
+    return rows[0] ? pausaDaLinha(rows[0]) : null;
+  },
+
   // ----- Posição do técnico a caminho -----
   async insertOsPosicao(p) {
     await q(
@@ -1082,6 +1186,27 @@ function erroDaLinha(r: Record<string, unknown>): ErroSistema {
     primeira_em: iso(r.primeira_em), ultima_em: iso(r.ultima_em), aberto_em: iso(r.aberto_em),
     resolvido_em: r.resolvido_em == null ? null : iso(r.resolvido_em),
     resolvido_por: txt(r.resolvido_por) ?? null,
+  };
+}
+
+function rotaDiaDaLinha(r: Record<string, unknown>): RotaDia {
+  return {
+    id: String(r.id), tecnico_id: String(r.tecnico_id),
+    data: r.data instanceof Date ? r.data.toISOString().slice(0, 10) : String(r.data).slice(0, 10),
+    partida_tipo: r.partida_tipo as RotaDia['partida_tipo'],
+    partida_condominio_id: r.partida_condominio_id == null ? null : String(r.partida_condominio_id),
+    ordem_manual: Array.isArray(r.ordem_manual) ? (r.ordem_manual as unknown[]).map(String) : null,
+    atualizado_por: String(r.atualizado_por),
+    atualizado_em: r.atualizado_em instanceof Date ? r.atualizado_em.toISOString() : String(r.atualizado_em),
+  };
+}
+
+function pausaDaLinha(r: Record<string, unknown>): PausaTecnico {
+  const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : String(v));
+  return {
+    id: String(r.id), tecnico_id: String(r.tecnico_id), inicio: iso(r.inicio),
+    fim: r.fim == null ? null : iso(r.fim), tipo: 'almoco',
+    aviso_fim_em: r.aviso_fim_em == null ? null : iso(r.aviso_fim_em), criado_em: iso(r.criado_em),
   };
 }
 

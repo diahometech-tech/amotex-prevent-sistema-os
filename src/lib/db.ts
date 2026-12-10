@@ -61,11 +61,16 @@ export interface Condominio {
   // 'manual' = digitada/colada ou "usar minha localização" por um gestor.
   lat?: number;
   lng?: number;
-  localizacao_origem?: 'chegada' | 'manual';
+  // 'tecnico' = pegada pelo celular do técnico ao cadastrar o condomínio no local (10/12).
+  localizacao_origem?: 'chegada' | 'manual' | 'tecnico';
   localizacao_em?: string;
   // Como chegar (texto livre, até 500): "entrada pela rua de trás, portão cinza".
   // O técnico também edita (só este campo).
   como_chegar?: string;
+  // Cadastro rápido pelo técnico (10/12): entra pendente até o gestor/secretária
+  // revisar. `cadastrado_por` é o nome de quem cadastrou.
+  pendente_revisao?: boolean;
+  cadastrado_por?: string;
 }
 
 export type IndiceReajuste = 'igpm' | 'ipca' | 'inpc' | 'fixo';
@@ -78,6 +83,7 @@ export const CONDOMINIO_CAMPOS_CADASTRO = [
   'valor_mensal_centavos', 'dia_vencimento', 'contrato_inicio', 'reajuste_indice', 'reajuste_percentual_fixo',
   'preventivas_por_mes', 'ativo', 'desativado_em', 'observacoes',
   'lat', 'lng', 'localizacao_origem', 'localizacao_em', 'como_chegar',
+  'pendente_revisao', 'cadastrado_por',
 ] as const;
 
 // Cobrança mensal de um condomínio (uma por competência).
@@ -148,6 +154,19 @@ export interface PlantaoEscala {
 export interface Configuracao {
   chave: string;
   valor: string;
+}
+
+// Pausa do técnico (10/12): almoço/descanso com saldo diário. Uma pausa aberta
+// (fim vazio) por técnico. Regras em src/lib/pausa.ts.
+export interface PausaTecnico {
+  id: string;
+  tecnico_id: string;
+  inicio: string;
+  fim?: string | null;
+  tipo: 'almoco';
+  // Quando o técnico recebeu "Sua pausa acabou" (evita avisar duas vezes).
+  aviso_fim_em?: string | null;
+  criado_em: string;
 }
 
 // Aparelho que recebe aviso do app (Web Push). Um usuário pode ter vários
@@ -248,6 +267,12 @@ export interface User {
   // atende qualquer região. Usado por "Sugerir por região" e pelo planejamento
   // mensal (src/lib/rotas-regiao.ts) para não misturar zonas distantes no dia.
   regioes_atuacao?: string[];
+  // Só técnico: ponto de saída "de casa" (rota flexível). Gravado pelo próprio
+  // técnico (GPS do celular) ou copiado de um condomínio. O rótulo é só o
+  // bairro/apelido que aparece na tela; a coordenada nunca é mostrada crua.
+  partida_rotulo?: string | null;
+  partida_lat?: number | null;
+  partida_lng?: number | null;
   senha_hash: string;
   ativo: boolean;
   criado_em: string;
@@ -341,8 +366,34 @@ export interface OS {
   assinatura_zelador_documento?: string;
   assinatura_tecnico_url?: string;
   pdf_url?: string;
+  // Retorno (retirada e reinstalação / aguardando peça): OS corretiva criada
+  // sozinha quando o técnico finaliza a visita com "Precisa voltar". Liga à
+  // visita original por os_origem_id. É planejada: fora do prazo de 3h e dos
+  // avisos urgentes de corretiva (src/lib/os-retorno.ts). `aguardando` é a
+  // flag "ainda não dá para reinstalar" (peça, conserto...) e sai quando o
+  // gestor marca "Pronto para reinstalar". null = limpo (o backend JSON
+  // ignora undefined em atualização, então limpar é com null).
+  tipo_vinculo?: TipoVinculo | null;
+  aguardando?: Aguardando | null;
+  aguardando_desde?: string | null;
+  previsao_retorno?: string | null; // YYYY-MM-DD
+  retorno_equipamentos?: string[] | null;
+  // Pedir ajuda (técnico em campo → escritório/plantonista). Um pedido por
+  // vez: pedir de novo depois de atendido reabre. O que aconteceu fica no
+  // histórico (audit log); estado em src/lib/os-ajuda.ts.
+  ajuda_pedida_em?: string | null;
+  ajuda_motivo?: string | null;
+  ajuda_obs?: string | null;
+  ajuda_atendida_em?: string | null;
+  ajuda_atendida_por?: string | null;
+  // Técnicos de apoio (ids): veem a OS na rota deles e anexam fotos e notas;
+  // quem opera e finaliza continua sendo o técnico responsável.
+  tecnicos_apoio?: string[] | null;
   criado_em: string;
 }
+
+export type TipoVinculo = 'retorno';
+export type Aguardando = 'peca' | 'conserto' | 'outro';
 
 // Posição do técnico no trecho "a caminho" (24/11). Só a última é exibida; o
 // histórico existe para auditoria e é apagado depois de DIAS_RETENCAO_POSICAO
@@ -355,6 +406,21 @@ export interface OsPosicao {
   lng: number;
   precisao_m?: number;
   registrado_em: string;
+}
+
+// Rota de um técnico em um dia (rota flexível): de onde ela parte e, se o gestor
+// ajustou à mão, a ordem das paradas (ids de condomínio). Sem registro = parte
+// da base e a ordem é a calculada por proximidade. Ver src/lib/rota-dia.ts.
+export interface RotaDia {
+  id: string;
+  tecnico_id: string;
+  data: string; // YYYY-MM-DD
+  partida_tipo: 'base' | 'casa' | 'condominio';
+  partida_condominio_id?: string | null;
+  /** Ordem manual salva (ids de condomínio); null = ordem calculada. */
+  ordem_manual?: string[] | null;
+  atualizado_por: string;
+  atualizado_em: string;
 }
 
 // Erro do Sistema, visto pelo gestor em /admin/erros (servidor e tela do
@@ -538,6 +604,14 @@ export interface DbBackend {
   getConfiguracao(chave: string): Promise<string | null>;
   setConfiguracao(chave: string, valor: string): Promise<void>;
 
+  // Pausa do técnico
+  insertPausa(p: PausaTecnico): Promise<void>;
+  getPausaAbertaDoTecnico(tecnicoId: string): Promise<PausaTecnico | null>;
+  getPausasAbertas(): Promise<PausaTecnico[]>;
+  /** Pausas que começaram a partir de `desdeIso` (e as abertas, de qualquer data); do técnico, ou de todos. */
+  getPausasDesde(desdeIso: string, tecnicoId?: string): Promise<PausaTecnico[]>;
+  updatePausa(id: string, updates: Partial<Pick<PausaTecnico, 'fim' | 'aviso_fim_em'>>): Promise<PausaTecnico | null>;
+
   // Avisos do app (Web Push)
   upsertPushInscricao(i: PushInscricao): Promise<void>;
   getPushInscricaoByEndpoint(endpoint: string): Promise<PushInscricao | null>;
@@ -549,6 +623,12 @@ export interface DbBackend {
   // Novidades lidas
   getNovidadesLidas(userId: string): Promise<string[]>;
   marcarNovidadeLida(userId: string, novidadeId: string): Promise<void>;
+
+  // Rota do técnico por dia (ponto de partida e ordem manual)
+  /** Rotas gravadas de `de` até `ate` (inclusive), de todos os técnicos. */
+  getRotasDia(de: string, ate: string): Promise<RotaDia[]>;
+  /** Cria ou troca a rota do técnico naquele dia (um registro por técnico+data). */
+  upsertRotaDia(r: RotaDia): Promise<RotaDia>;
 
   // Posição do técnico a caminho (rastreio)
   insertOsPosicao(p: OsPosicao): Promise<void>;
@@ -628,8 +708,10 @@ function emptyDB() {
     configuracoes: [] as Configuracao[],
     plantao_escala: [] as PlantaoEscala[],
     push_inscricoes: [] as PushInscricao[],
+    pausas_tecnico: [] as PausaTecnico[],
     novidades_lidas: [] as NovidadeLida[],
     os_posicoes: [] as OsPosicao[],
+    rotas_dia: [] as RotaDia[],
     erros_sistema: [] as ErroSistema[],
   };
 }
@@ -846,6 +928,8 @@ const jsonBackend: DbBackend = {
     db.users = db.users.filter((u) => u.id !== id);
     db.plantao_escala = db.plantao_escala.filter((p) => p.usuario_id !== id);
     db.push_inscricoes = db.push_inscricoes.filter((p) => p.usuario_id !== id);
+    db.rotas_dia = db.rotas_dia.filter((r) => r.tecnico_id !== id);
+    db.pausas_tecnico = db.pausas_tecnico.filter((p) => p.tecnico_id !== id);
     const removed = db.users.length < before;
     if (removed) writeLocalDB(db);
     return removed;
@@ -1054,6 +1138,32 @@ const jsonBackend: DbBackend = {
   },
 
   // ----- Avisos do app (Web Push) -----
+  async insertPausa(p) {
+    const db = readLocalDB();
+    db.pausas_tecnico.push(p);
+    writeLocalDB(db);
+  },
+  async getPausaAbertaDoTecnico(tecnicoId) {
+    return readLocalDB().pausas_tecnico.find((p) => p.tecnico_id === tecnicoId && !p.fim) ?? null;
+  },
+  async getPausasAbertas() {
+    return readLocalDB().pausas_tecnico.filter((p) => !p.fim);
+  },
+  async getPausasDesde(desdeIso, tecnicoId) {
+    const corte = Date.parse(desdeIso);
+    return readLocalDB().pausas_tecnico.filter(
+      (p) => (!tecnicoId || p.tecnico_id === tecnicoId) && (!p.fim || Date.parse(p.inicio) >= corte)
+    );
+  },
+  async updatePausa(id, updates) {
+    const db = readLocalDB();
+    const i = db.pausas_tecnico.findIndex((p) => p.id === id);
+    if (i === -1) return null;
+    db.pausas_tecnico[i] = { ...db.pausas_tecnico[i], ...stripUndefined(updates) };
+    writeLocalDB(db);
+    return db.pausas_tecnico[i];
+  },
+
   async upsertPushInscricao(i) {
     const db = readLocalDB();
     const antiga = db.push_inscricoes.find((p) => p.endpoint === i.endpoint);
@@ -1102,6 +1212,19 @@ const jsonBackend: DbBackend = {
     if (!p) return;
     p.ultimo_uso_em = new Date().toISOString();
     writeLocalDB(db);
+  },
+
+  async getRotasDia(de, ate) {
+    return readLocalDB().rotas_dia.filter((r) => r.data >= de && r.data <= ate);
+  },
+  async upsertRotaDia(r) {
+    const db = readLocalDB();
+    const i = db.rotas_dia.findIndex((x) => x.tecnico_id === r.tecnico_id && x.data === r.data);
+    const nova = i === -1 ? r : { ...r, id: db.rotas_dia[i].id };
+    if (i === -1) db.rotas_dia.push(nova);
+    else db.rotas_dia[i] = nova;
+    writeLocalDB(db);
+    return nova;
   },
 
   async insertOsPosicao(p) {
@@ -1389,6 +1512,12 @@ export class Database {
   static deletePlantaoEscala(id: string) { return backend().deletePlantaoEscala(id); }
   static deleteUser(id: string) { return backend().deleteUser(id); }
 
+  // ----- Rota do técnico por dia -----
+  static getRotasDia(de: string, ate: string) { return backend().getRotasDia(de, ate); }
+  static async salvarRotaDia(data: Omit<RotaDia, 'id' | 'atualizado_em'>): Promise<RotaDia> {
+    return backend().upsertRotaDia({ ...data, id: randomUUID(), atualizado_em: new Date().toISOString() });
+  }
+
   static async getUsersByRole(papel: UserRole): Promise<User[]> {
     const users = await backend().getUsers();
     return users.filter((u) => u.papel === papel);
@@ -1478,6 +1607,11 @@ export class Database {
       os_origem_id: data.os_origem_id,
       equipamento_id: data.equipamento_id,
       canal_abertura: data.canal_abertura,
+      ...(data.tipo_vinculo ? { tipo_vinculo: data.tipo_vinculo } : {}),
+      ...(data.aguardando ? { aguardando: data.aguardando } : {}),
+      ...(data.aguardando_desde ? { aguardando_desde: data.aguardando_desde } : {}),
+      ...(data.previsao_retorno ? { previsao_retorno: data.previsao_retorno } : {}),
+      ...(data.retorno_equipamentos?.length ? { retorno_equipamentos: data.retorno_equipamentos } : {}),
       criado_em: new Date().toISOString(),
     };
     await backend().insertOS(os);
@@ -1607,6 +1741,21 @@ export class Database {
     await backend().upsertPushInscricao(i);
     return i;
   }
+  // ----- Pausa do técnico -----
+  static getPausaAbertaDoTecnico(tecnicoId: string) { return backend().getPausaAbertaDoTecnico(tecnicoId); }
+  static getPausasAbertas() { return backend().getPausasAbertas(); }
+  static getPausasDesde(desdeIso: string, tecnicoId?: string) { return backend().getPausasDesde(desdeIso, tecnicoId); }
+  static async criarPausa(data: { tecnico_id: string; inicio: string; aviso_fim_em?: string }): Promise<PausaTecnico> {
+    const pausa: PausaTecnico = {
+      id: randomUUID(), tecnico_id: data.tecnico_id, inicio: data.inicio, fim: null, tipo: 'almoco',
+      aviso_fim_em: data.aviso_fim_em ?? null, criado_em: new Date().toISOString(),
+    };
+    await backend().insertPausa(pausa);
+    return pausa;
+  }
+  static encerrarPausa(id: string, fimIso: string) { return backend().updatePausa(id, { fim: fimIso }); }
+  static marcarAvisoPausa(id: string, emIso: string) { return backend().updatePausa(id, { aviso_fim_em: emIso }); }
+
   static getPushInscricaoByEndpoint(endpoint: string) { return backend().getPushInscricaoByEndpoint(endpoint); }
   static getPushInscricoesByUsuarios(usuarioIds: string[]) { return backend().getPushInscricoesByUsuarios(usuarioIds); }
   static getUsuarioIdsComPush() { return backend().getUsuarioIdsComPush(); }

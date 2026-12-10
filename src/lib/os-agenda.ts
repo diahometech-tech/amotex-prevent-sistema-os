@@ -7,6 +7,7 @@
 // "hoje" é calculado no fuso da operação, não no fuso do servidor (o
 // container roda em UTC: depois das 21h em São Paulo já seria "amanhã").
 import type { OS } from './db';
+import { estaAguardando } from './os-retorno';
 
 export const FUSO_OPERACAO = 'America/Sao_Paulo';
 
@@ -72,6 +73,9 @@ export function montarRotaDoDia(oss: OS[], dia: string, hoje: string = hojeISO()
   const rota: RotaDoDia = { doDia: [], atrasadas: [], semData: [] };
   for (const os of oss) {
     if (!isOsAtiva(os)) continue;
+    // Retorno aguardando peça/conserto não é visita: não entra na rota de ninguém
+    // até o gestor marcar "pronto para reinstalar" e agendar.
+    if (estaAguardando(os)) continue;
     if (!os.data_programada) rota.semData.push(os);
     else if (os.data_programada === dia) rota.doDia.push(os);
     else if (dia === hoje && os.data_programada < hoje) rota.atrasadas.push(os);

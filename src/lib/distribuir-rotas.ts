@@ -6,7 +6,8 @@ import { hojeISO, normalizarDataProgramada, somarDias, ehDiaUtil } from './os-ag
 import { lerDiasUteisPreventiva, lerMetaVisitas } from './meta-visitas';
 import { tecnicosDePreventiva } from './planejamento-preventiva';
 import { preventivaAberta } from './reorganizar-fila';
-import { sugerirPorRegiao, type MotivoProposta, type TecnicoRegiao } from './rotas-regiao';
+import { sugerirPorRegiao, temCoordenada, type Coordenada, type MotivoProposta, type TecnicoRegiao } from './rotas-regiao';
+import { escolherPontoPartida } from './rota-dia';
 
 /** Período máximo analisado de uma vez (dias de calendário). */
 export const MAX_DIAS_DISTRIBUICAO = 31;
@@ -44,7 +45,8 @@ export interface FixaDistribuicao {
 export interface ResultadoDistribuicao {
   meta: number;
   dias: string[];
-  tecnicos: { id: string; nome: string; regioes: string[] }[];
+  /** `regioes` = as que valeram nesta sugestão; `regioesCadastro` = as gravadas no cadastro do técnico. */
+  tecnicos: { id: string; nome: string; regioes: string[]; regioesCadastro: string[] }[];
   linhas: LinhaDistribuicao[];
   /** Visitas que já estão marcadas no período e não entram na redistribuição (para os avisos de rota espalhada). */
   fixas: FixaDistribuicao[];
@@ -74,12 +76,23 @@ async function diasDoPeriodo(escopo: EscopoDistribuicao, hoje: string): Promise<
   return dias;
 }
 
-export async function calcularDistribuicao(escopo: EscopoDistribuicao, hoje: string = hojeISO()): Promise<ResultadoDistribuicao> {
+/**
+ * `regioesTemporarias` (id do técnico → regiões) troca as regiões de atuação SÓ
+ * nesta sugestão, sem tocar no cadastro. As regiões de atuação são preferência,
+ * não regra fixa.
+ */
+export async function calcularDistribuicao(
+  escopo: EscopoDistribuicao,
+  hoje: string = hojeISO(),
+  regioesTemporarias: Readonly<Record<string, readonly string[]>> = {}
+): Promise<ResultadoDistribuicao> {
   const [oss, condominios, users, meta, dias] = await Promise.all([
     Database.getOSs(), Database.getCondominios(), Database.getUsers(), lerMetaVisitas(), diasDoPeriodo(escopo, hoje),
   ]);
+  const rotasDia = dias.length > 0 ? await Database.getRotasDia(dias[0], dias[dias.length - 1]) : [];
   const tecnicos = tecnicosDePreventiva(users);
-  const tecnicosInfo = tecnicos.map((t) => ({ id: t.id, nome: t.nome, regioes: t.regioes_atuacao ?? [] }));
+  const regioesDe = (t: (typeof tecnicos)[number]): string[] => [...(regioesTemporarias[t.id] ?? t.regioes_atuacao ?? [])];
+  const tecnicosInfo = tecnicos.map((t) => ({ id: t.id, nome: t.nome, regioes: regioesDe(t), regioesCadastro: t.regioes_atuacao ?? [] }));
   const condo = new Map(condominios.map((c) => [c.id, c]));
 
   // O que entra: preventiva aberta (sem chegada) do período — ou sem data —, só
@@ -105,7 +118,19 @@ export async function calcularDistribuicao(escopo: EscopoDistribuicao, hoje: str
       data_atual: o.data_programada ?? null, tecnico_atual: o.tecnico_id ?? null,
     };
   });
-  const regiaoTecnicos: TecnicoRegiao[] = tecnicosInfo.map((t) => ({ id: t.id, nome: t.nome, regioes: t.regioes }));
+  // Ponto de saída de cada técnico: a casa cadastrada vale como padrão e a escolha
+  // do gestor para um dia vale naquele dia. Só serve de desempate na sugestão.
+  const regiaoTecnicos: TecnicoRegiao[] = tecnicos.map((t) => {
+    const casa = { rotulo: t.partida_rotulo, lat: t.partida_lat, lng: t.partida_lng };
+    const partida: Coordenada | null = temCoordenada(casa) ? { lat: casa.lat, lng: casa.lng } : null;
+    const partidaPorDia: Record<string, Coordenada | null> = {};
+    for (const r of rotasDia) {
+      if (r.tecnico_id !== t.id) continue;
+      const p = escolherPontoPartida({ tipo: r.partida_tipo, casa, condominio: r.partida_condominio_id ? condo.get(r.partida_condominio_id) : null });
+      partidaPorDia[r.data] = p.tipo === 'base' ? null : { lat: p.lat, lng: p.lng };
+    }
+    return { id: t.id, nome: t.nome, regioes: regioesDe(t), partida, partidaPorDia };
+  });
   const r = sugerirPorRegiao({ itens, tecnicos: regiaoTecnicos, dias, meta, fixas });
 
   const porOs = new Map(itens.map((i) => [i.os_id, i]));

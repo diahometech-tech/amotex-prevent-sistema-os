@@ -7,6 +7,7 @@
 // pdfkit em vez de docx+conversor: puro JS, sem binário nativo (LibreOffice/
 // pandoc não existem neste ambiente nem fazem sentido na imagem Docker da
 // VPS), e o PRD pede PDF, não DOCX.
+import { ROTULO_AGUARDANDO } from './os-retorno';
 import PDFDocument from 'pdfkit';
 import path from 'path';
 import fs from 'fs';
@@ -37,6 +38,8 @@ export interface OsPdfData {
   origem?: Pick<OS, 'id' | 'data_programada' | 'criado_em'> | null;
   /** Preventiva: corretivas abertas a partir dela. */
   corretivas?: Pick<OS, 'id' | 'descricao_problema' | 'status'>[];
+  /** OS de retorno abertas a partir desta (retirada/reinstalação, aguardando peça). */
+  retornos?: Pick<OS, 'id' | 'status' | 'aguardando'>[];
   /** Equipamento com defeito (corretiva aberta da preventiva). */
   equipamento?: Pick<Equipamento, 'tipo' | 'identificacao' | 'modelo'> | null;
 }
@@ -76,7 +79,7 @@ async function loadEmbeddableImage(url: string | undefined | null): Promise<Buff
 }
 
 export async function generateOsPdf(data: OsPdfData): Promise<Buffer> {
-  const { os, condominio, checklist, fotos, tecnico, origem, corretivas = [], equipamento } = data;
+  const { os, condominio, checklist, fotos, tecnico, origem, corretivas = [], retornos = [], equipamento } = data;
 
   // Pré-carrega TODAS as imagens do documento (logo, fotos, assinaturas) em
   // paralelo e de forma assíncrona, antes de montar o PDF. pdfkit implementa
@@ -147,7 +150,14 @@ export async function generateOsPdf(data: OsPdfData): Promise<Buffer> {
   }
   if (origem) {
     doc.moveDown(0.3);
-    doc.text(`Aberta durante a preventiva #${curto(origem.id)} (${fmtData(origem.criado_em)})`);
+    doc.text(
+      os.tipo_vinculo === 'retorno'
+        ? `Retorno da OS #${curto(origem.id)} (${fmtData(origem.criado_em)})`
+        : `Aberta durante a preventiva #${curto(origem.id)} (${fmtData(origem.criado_em)})`
+    );
+  }
+  for (const r of retornos) {
+    doc.text(`Precisa voltar: OS de retorno #${curto(r.id)}${r.aguardando ? ` (${ROTULO_AGUARDANDO[r.aguardando].toLowerCase()})` : ''}`);
   }
   if (equipamento) {
     doc.text(`Equipamento: ${[equipamento.tipo, equipamento.identificacao, equipamento.modelo].filter(Boolean).join(' · ')}`);

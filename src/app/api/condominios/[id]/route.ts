@@ -2,7 +2,7 @@ import { lerCorpoJson } from '@/lib/corpo-requisicao';
 import { NextRequest, NextResponse } from 'next/server';
 import { Database } from '@/lib/db';
 import { getSessionFromRequest, canAccessCondominio, condominioParaPapel, filtrarOSVisiveis, osParaPapel } from '@/lib/auth';
-import { camposEditaveisDoCondominio, corpoPermitidoDoCondominio, podeEditarCondominio, podeVerReservatorios } from '@/lib/roles';
+import { camposEditaveisDoCondominio, corpoPermitidoDoCondominio, isEscritorio, podeEditarCondominio, podeVerReservatorios } from '@/lib/roles';
 import { validarCadastro } from '@/lib/financeiro/cadastro';
 import { hojeISO } from '@/lib/os-agenda';
 import { coordenadaValida } from '@/lib/rastreio';
@@ -77,7 +77,13 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       }
       mudouLocalizacao = true;
     }
+    // "Revisado" (10/12): gestor e secretária liberam o cadastro rápido do técnico.
+    const revisou = bruto?.revisado === true && isEscritorio(session.role) && atual.pendente_revisao === true;
+    if (revisou) updates.pendente_revisao = false;
     const condominio = await Database.updateCondominio(id, updates);
+    if (revisou) {
+      await Database.createAuditLog({ entidade: 'condominio', entidade_id: id, acao: 'CADASTRO_REVISADO', ator: session.name });
+    }
     const mudou = Object.keys(dados).filter((k) => (dados as Record<string, unknown>)[k] !== (atual as unknown as Record<string, unknown>)[k]);
     if (mudouLocalizacao) mudou.push('localizacao');
     if (mudou.length) {
