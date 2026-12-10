@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
@@ -10,7 +11,8 @@ import { Modal, ModalHeader } from '@/components/ui/Modal';
 import { EmptyState, Spinner } from '@/components/ui/EmptyState';
 import { CondominioForm, type CondominioFormData } from '@/components/cadastro/CondominioForm';
 import { ImportarCondominios } from '@/components/cadastro/ImportarCondominios';
-import { podeEditarCondominio } from '@/lib/roles';
+import { CadastroRapidoCondominio } from '@/components/cadastro/CadastroRapidoCondominio';
+import { isEscritorio, podeCadastrarCondominioRapido, podeEditarCondominio } from '@/lib/roles';
 import { Paginacao } from '@/components/ui/Paginacao';
 import { usePaginacao } from '@/lib/usePaginacao';
 import { CampoBusca } from '@/components/ui/CampoBusca';
@@ -32,6 +34,7 @@ export default function CondominiosPage() {
 
 function CondominiosContent() {
   const user = useAmxUser();
+  const router = useRouter();
   const [condominios, setCondominios] = useState<Condominio[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -43,9 +46,17 @@ function CondominiosContent() {
   const [recarregar, setRecarregar] = useState(0);
   const listaRef = useRef<HTMLDivElement>(null);
   const [busca, setBusca] = useState('');
+  // Cadastro rápido do técnico (10/12) e filtro "Para revisar" do escritório.
+  const [showRapido, setShowRapido] = useState(false);
+  const [cadastradoAviso, setCadastradoAviso] = useState('');
+  const [soRevisar, setSoRevisar] = useState(false);
+  const totalRevisar = useMemo(() => condominios.filter((c) => c.pendente_revisao).length, [condominios]);
   // Filtra antes de paginar; a página volta para 1 quando o termo muda.
-  const filtrados = useMemo(() => filtrarCondominios(condominios, busca), [condominios, busca]);
-  const paginacao = usePaginacao(filtrados, { chave: 'condominios', redefinirQuando: busca });
+  const filtrados = useMemo(
+    () => filtrarCondominios(soRevisar ? condominios.filter((c) => c.pendente_revisao) : condominios, busca),
+    [condominios, busca, soRevisar]
+  );
+  const paginacao = usePaginacao(filtrados, { chave: 'condominios', redefinirQuando: `${busca}|${soRevisar}` });
 
   useEffect(() => {
     const loadCondominios = async () => {
@@ -109,6 +120,11 @@ function CondominiosContent() {
     <div className="w-full max-w-4xl mx-auto px-4 sm:px-8 py-6">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-6">
         <h1 className="text-white">Condomínios</h1>
+        {podeCadastrarCondominioRapido(user.role) && (
+          <Button className="min-h-[44px]" onClick={() => setShowRapido(true)}>
+            + Cadastrar condomínio novo
+          </Button>
+        )}
         {podeEditarCondominio(user.role) && (
           <div className="flex items-center gap-2 flex-wrap justify-end">
             <Button variant="secondary" onClick={() => setShowImport(true)}>
@@ -125,6 +141,12 @@ function CondominiosContent() {
           </div>
         )}
       </div>
+
+      {cadastradoAviso && (
+        <div className="mb-4 p-3 bg-amx-green/12 border border-amx-green/30 rounded-lg text-amx-green text-xs font-semibold">
+          {cadastradoAviso}
+        </div>
+      )}
 
       {error && (
         <div className="mb-4 p-3 bg-amx-red/12 border border-amx-red/30 rounded-lg text-amx-red-hover text-xs font-semibold">
@@ -147,7 +169,11 @@ function CondominiosContent() {
                 : 'Peça ao gestor para cadastrar os condomínios.'
           }
           action={
-            podeEditarCondominio(user.role) ? (
+            podeCadastrarCondominioRapido(user.role) ? (
+              <Button variant="primary" className="min-h-[44px]" onClick={() => setShowRapido(true)}>
+                + Cadastrar condomínio novo
+              </Button>
+            ) : podeEditarCondominio(user.role) ? (
               <Button
                 variant="primary"
                 onClick={() => {
@@ -168,10 +194,34 @@ function CondominiosContent() {
             placeholder="Buscar por nome, endereço, bairro, cidade ou região"
             rotulo="Buscar condomínio"
           />
+          {isEscritorio(user.role) && (totalRevisar > 0 || soRevisar) && (
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filtro da lista">
+              {([[false, 'Todos'], [true, `Para revisar (${totalRevisar})`]] as [boolean, string][]).map(([valor, rotulo]) => (
+                <button
+                  key={rotulo}
+                  type="button"
+                  aria-pressed={soRevisar === valor}
+                  onClick={() => setSoRevisar(valor)}
+                  className={`font-heading text-[11px] font-semibold tracking-wider uppercase px-3.5 py-2 min-h-[44px] rounded-full transition-colors ${
+                    soRevisar === valor ? 'bg-amx-blue text-white' : 'border border-amx-line text-amx-muted hover:text-white'
+                  }`}
+                >
+                  {rotulo}
+                </button>
+              ))}
+            </div>
+          )}
           {filtrados.length === 0 && (
-            <p className="py-8 text-center text-sm text-amx-muted">
-              Nenhum condomínio encontrado para &lsquo;{busca.trim()}&rsquo;
-            </p>
+            <div className="py-8 flex flex-col items-center gap-3 text-center">
+              <p className="text-sm text-amx-muted">
+                {soRevisar && !busca.trim() ? 'Nenhum condomínio para revisar.' : <>Nenhum condomínio encontrado para &lsquo;{busca.trim()}&rsquo;</>}
+              </p>
+              {podeCadastrarCondominioRapido(user.role) && (
+                <Button variant="secondary" className="min-h-[44px]" onClick={() => setShowRapido(true)}>
+                  Não achou? Cadastrar condomínio
+                </Button>
+              )}
+            </div>
           )}
           {paginacao.itensDaPagina.map((condominio) => (
             <Link
@@ -196,15 +246,20 @@ function CondominiosContent() {
                       </p>
                     )}
                   </div>
-                  <Badge
-                    tone={
-                      condominio.monitoramento_ativo ? 'success' : 'neutral'
-                    }
-                  >
-                    {condominio.monitoramento_ativo
-                      ? 'Monitorado'
-                      : 'Sem monitoramento'}
-                  </Badge>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {condominio.pendente_revisao && (
+                      <Badge tone="warning">{isEscritorio(user.role) ? 'Novo — revisar' : 'Aguardando revisão'}</Badge>
+                    )}
+                    <Badge
+                      tone={
+                        condominio.monitoramento_ativo ? 'success' : 'neutral'
+                      }
+                    >
+                      {condominio.monitoramento_ativo
+                        ? 'Monitorado'
+                        : 'Sem monitoramento'}
+                    </Badge>
+                  </div>
                 </div>
               </Card>
             </Link>
@@ -212,6 +267,31 @@ function CondominiosContent() {
           <Paginacao p={paginacao} rotuloItens="condomínios" alvoRolagem={listaRef} />
         </div>
       )}
+
+      <Modal open={showRapido} onClose={() => setShowRapido(false)} maxWidth="max-w-2xl">
+        {showRapido && (
+          <>
+            <ModalHeader title="Cadastrar condomínio novo" onClose={() => setShowRapido(false)} />
+            <div className="p-5">
+              <CadastroRapidoCondominio
+                existentes={condominios}
+                nomeInicial={busca.trim()}
+                onCancelar={() => setShowRapido(false)}
+                onEscolherExistente={(id) => {
+                  setShowRapido(false);
+                  router.push(`/condominios/${id}`);
+                }}
+                onCriado={(c) => {
+                  setCondominios((prev) => [c, ...prev]);
+                  setShowRapido(false);
+                  setBusca('');
+                  setCadastradoAviso(`${c.nome} cadastrado. O escritório vai revisar os dados; você já pode abrir OS nele.`);
+                }}
+              />
+            </div>
+          </>
+        )}
+      </Modal>
 
       <Modal open={showImport} onClose={() => setShowImport(false)} maxWidth="max-w-2xl">
         {showImport && (

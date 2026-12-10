@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
     const plano = planejarPreventivasMes({
       mes, hoje, oss, meta: await lerMetaVisitas(), diasUteis: await lerDiasUteisPreventiva(),
       condominios: condominios
-        .filter((c) => c.ativo !== false)
+        .filter((c) => c.ativo !== false && !c.pendente_revisao)
         .map((c) => ({ id: c.id, nome: c.nome, preventivas_por_mes: c.preventivas_por_mes, regiao: c.regiao, cep: c.cep })),
       tecnicos: tecnicos.map((t) => t.id),
       // Regiões de atuação (Usuários): quem atende a região do condomínio vem na frente.

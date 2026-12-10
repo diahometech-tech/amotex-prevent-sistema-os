@@ -1,0 +1,204 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
+import { Field, Input, Select, Textarea } from '@/components/ui/Form';
+import { acharParecidos, montarEnderecoComNumero, OBSERVACAO_TECNICO_MAX, type Parecido } from '@/lib/cadastro-tecnico';
+import { obterLocalizacao } from '@/lib/localizacao-cliente';
+import { REGIOES, regiaoPorCep } from '@/lib/regioes';
+import type { Condominio } from '@/lib/db';
+
+type Existente = Pick<Condominio, 'id' | 'nome'> & Partial<Pick<Condominio, 'endereco' | 'bairro'>>;
+
+// Cadastro rápido de condomínio pelo técnico, no local (10/12): campos mínimos,
+// "Usar minha localização atual" e a lista "Parecidos já cadastrados" para ele
+// escolher o que já existe antes de criar outro. O condomínio entra "pendente
+// de revisão" e o escritório completa depois. Regras em src/lib/cadastro-tecnico.ts;
+// servidor em POST /api/condominios (campos filtrados lá também).
+export function CadastroRapidoCondominio({
+  existentes,
+  nomeInicial = '',
+  onCriado,
+  onEscolherExistente,
+  onCancelar,
+}: {
+  existentes: Existente[];
+  nomeInicial?: string;
+  onCriado: (condominio: Condominio) => void;
+  /** O técnico viu que o condomínio já estava cadastrado e escolheu o existente. */
+  onEscolherExistente: (id: string) => void;
+  onCancelar: () => void;
+}) {
+  const [f, setF] = useState({
+    nome: nomeInicial, endereco: '', numero: '', bairro: '', cep: '', regiao: '', cidade: 'São Paulo',
+    zelador_nome: '', zelador_telefone: '', observacoes: '',
+  });
+  const [regiaoSugerida, setRegiaoSugerida] = useState('');
+  const [loc, setLoc] = useState<{ lat: number; lng: number; precisao_m?: number } | null>(null);
+  const [pegandoLoc, setPegandoLoc] = useState(false);
+  const [locAviso, setLocAviso] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [erro, setErro] = useState('');
+  const [doServidor, setDoServidor] = useState<Parecido[]>([]);
+  const [confirmaNovo, setConfirmaNovo] = useState(false);
+
+  const set = (k: keyof typeof f, v: string) => setF((x) => ({ ...x, [k]: v }));
+  // Mesmo comportamento do cadastro do gestor: o CEP sugere a região, sem desfazer escolha feita à mão.
+  const mudarCep = (cep: string) => {
+    const sugestao = regiaoPorCep(cep) ?? '';
+    setF((x) => ({ ...x, cep, regiao: x.regiao === '' || x.regiao === regiaoSugerida ? sugestao : x.regiao }));
+    setRegiaoSugerida(sugestao);
+  };
+
+  const parecidos = useMemo(() => {
+    if (f.nome.trim().length < 3 && !f.endereco.trim()) return doServidor;
+    const locais = acharParecidos(
+      { nome: f.nome, endereco: f.endereco.trim() ? montarEnderecoComNumero(f.endereco, f.numero) : undefined, bairro: f.bairro },
+      existentes
+    );
+    const ids = new Set(locais.map((p) => p.id));
+    return [...locais, ...doServidor.filter((p) => !ids.has(p.id))];
+  }, [f.nome, f.endereco, f.numero, f.bairro, existentes, doServidor]);
+  const temForte = parecidos.some((p) => p.forca === 'forte');
+
+  const usarLocalizacao = async () => {
+    setPegandoLoc(true);
+    setLocAviso('');
+    const l = await obterLocalizacao();
+    setPegandoLoc(false);
+    if (!l) {
+      setLocAviso('Não foi possível pegar a localização. Libere o acesso à localização do celular e tente de novo, ou cadastre sem ela.');
+      return;
+    }
+    setLoc(l);
+    setLocAviso(`Localização pega${l.precisao_m !== undefined ? ` (±${l.precisao_m} m)` : ''}. Confira se você está mesmo no condomínio.`);
+  };
+
+  const enviar = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErro('');
+    if (temForte && !confirmaNovo) {
+      setErro('Veja os parecidos acima. Se for outro condomínio, marque "Não é nenhum destes".');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await fetch('/api/condominios', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...f,
+          ...(loc ? { lat: loc.lat, lng: loc.lng } : {}),
+          ...(confirmaNovo ? { confirmar_novo: true } : {}),
+        }),
+      });
+      const dados = await res.json().catch(() => ({}));
+      if (res.ok && dados.condominio) {
+        onCriado(dados.condominio as Condominio);
+        return;
+      }
+      if (res.status === 409 && Array.isArray(dados.parecidos)) setDoServidor(dados.parecidos as Parecido[]);
+      setErro(dados.error || 'Não foi possível cadastrar o condomínio.');
+    } catch {
+      setErro('Sem sinal. O cadastro de condomínio precisa de internet: tente de novo quando o sinal voltar.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const input = (k: keyof typeof f, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <Input id={`cr-${k}`} value={f[k]} onChange={(e) => set(k, e.target.value)} disabled={busy} {...props} />
+  );
+
+  return (
+    <form onSubmit={enviar} className="flex flex-col gap-4">
+      <p className="text-xs text-amx-muted">
+        Preencha o básico para não parar o atendimento. O escritório completa o resto depois (CNPJ, contrato, contatos).
+      </p>
+
+      <Field label="Nome do condomínio" required>
+        {input('nome', { placeholder: 'ex.: Edifício Gaivotas', required: true, autoComplete: 'off' })}
+      </Field>
+
+      {parecidos.length > 0 && (
+        <div className="rounded-lg border border-amx-amber/40 bg-amx-amber/10 p-3 flex flex-col gap-2" role="region" aria-label="Parecidos já cadastrados">
+          <p className="text-xs font-semibold text-amx-amber">Parecidos já cadastrados. É um destes?</p>
+          <ul className="flex flex-col gap-2">
+            {parecidos.map((p) => (
+              <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md bg-amx-panel-2 border border-amx-line px-3 py-2">
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="text-sm font-semibold text-white break-words">{p.nome}</p>
+                  <p className="text-[11px] text-amx-muted break-words">
+                    {[p.endereco, p.bairro].filter(Boolean).join(' · ')}
+                    {p.endereco || p.bairro ? ' · ' : ''}
+                    {p.motivo}
+                  </p>
+                </div>
+                {p.forca === 'forte' && <Badge tone="warning">Muito parecido</Badge>}
+                <Button type="button" variant="secondary" size="sm" className="min-h-[44px]" onClick={() => onEscolherExistente(p.id)}>
+                  É este
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {temForte && (
+            <label className="flex items-start gap-2 text-xs text-white min-h-[44px] cursor-pointer">
+              <input type="checkbox" checked={confirmaNovo} onChange={(e) => setConfirmaNovo(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" />
+              <span>Não é nenhum destes, é outro condomínio.</span>
+            </label>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-3 gap-3">
+        <div className="col-span-2"><Field label="Rua ou avenida" required>{input('endereco', { placeholder: 'Rua das Flores' })}</Field></div>
+        <Field label="Número" required>{input('numero', { placeholder: '123', inputMode: 'text' })}</Field>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field label="Bairro" required>{input('bairro')}</Field>
+        <Field label="CEP">{input('cep', { inputMode: 'numeric', placeholder: '00000-000', onChange: (e) => mudarCep(e.target.value) })}</Field>
+      </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field label="Região" hint="Sugerida pelo CEP; pode trocar.">
+          <Select id="cr-regiao" value={f.regiao} onChange={(e) => set('regiao', e.target.value)} disabled={busy}>
+            <option value="">Sem região</option>
+            {REGIOES.map((r) => (
+              <option key={r} value={r}>{r}</option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Cidade">{input('cidade')}</Field>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Field label="Zelador ou contato" hint="Opcional">{input('zelador_nome', { placeholder: 'Nome' })}</Field>
+        <Field label="Telefone do zelador" hint="Com DDD">{input('zelador_telefone', { type: 'tel', placeholder: '(11) 90000-0000' })}</Field>
+      </div>
+
+      <Field label="Localização no mapa" hint="Toque quando estiver na frente do condomínio. Ajuda o Waze, a rota e a estimativa de chegada.">
+        <div className="flex flex-col gap-2">
+          <Button type="button" variant="secondary" className="min-h-[44px] w-full sm:w-auto sm:self-start" onClick={usarLocalizacao} disabled={busy || pegandoLoc}>
+            {pegandoLoc ? 'Pegando a localização...' : loc ? 'Pegar de novo' : 'Usar minha localização atual'}
+          </Button>
+          {locAviso && <p className={`text-xs font-semibold ${loc ? 'text-amx-green' : 'text-amx-amber'}`}>{locAviso}</p>}
+        </div>
+      </Field>
+
+      <Field label="Observação" hint={`Até ${OBSERVACAO_TECNICO_MAX} letras. Ex.: portão, horário, quem recebeu.`}>
+        <Textarea id="cr-observacoes" rows={2} maxLength={OBSERVACAO_TECNICO_MAX} value={f.observacoes} onChange={(e) => set('observacoes', e.target.value)} disabled={busy} />
+      </Field>
+
+      {erro && <p className="text-xs font-semibold text-amx-red-hover bg-amx-red/10 rounded-lg px-3 py-2">{erro}</p>}
+
+      <div className="flex flex-wrap gap-3 pt-1">
+        <Button type="button" variant="secondary" className="min-h-[44px]" onClick={onCancelar} disabled={busy}>
+          Cancelar
+        </Button>
+        <Button type="submit" className="min-h-[44px] flex-1 sm:flex-none" disabled={busy}>
+          {busy ? 'Cadastrando...' : 'Cadastrar condomínio'}
+        </Button>
+      </div>
+    </form>
+  );
+}

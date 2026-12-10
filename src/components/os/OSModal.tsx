@@ -1,5 +1,6 @@
 'use client';
 
+import { sufixoPausa, usePausasEquipe } from '@/lib/usePausasEquipe';
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, ModalHeader } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
@@ -121,6 +122,7 @@ export function OSModal({
   const [condominio, setCondominio] = useState<Partial<Condominio> | null>(null);
   const [contatos, setContatos] = useState<Contato[]>([]);
   const [tecnicos, setTecnicos] = useState<{ id: string; nome: string }[]>([]);
+  const pausasEquipe = usePausasEquipe();
 
   const [uploadingMomento, setUploadingMomento] = useState<'antes' | 'depois' | null>(null);
   const [savingSignature, setSavingSignature] = useState<'tecnico' | 'zelador' | null>(null);
@@ -869,7 +871,7 @@ export function OSModal({
                       <option value="">Não atribuído</option>
                       {tecnicos.map((t) => (
                         <option key={t.id} value={t.id}>
-                          {t.nome}
+                          {t.nome}{sufixoPausa(pausasEquipe, t.id)}
                         </option>
                       ))}
                     </Select>

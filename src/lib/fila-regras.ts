@@ -185,6 +185,8 @@ export function rotuloItemFila(item: ItemFila): string {
       return `Novo item do checklist: ${item.descricao} — ${os}`;
     case 'equipamento':
       return `Equipamento cadastrado: ${String(item.corpo.tipo ?? '')} — ${item.os_id ? os : 'condomínio'}`;
+    case 'pausa':
+      return item.acao === 'iniciar' ? 'Início da pausa' : 'Volta da pausa';
     case 'finalizar':
       return `Finalização da ${os}`;
   }

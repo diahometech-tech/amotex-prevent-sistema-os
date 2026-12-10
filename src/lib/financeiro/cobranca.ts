@@ -109,7 +109,8 @@ export function gerarCobrancasMes({
   const r: ResultadoGeracao = { novas: [], jaExistiam: ja.size, semValor: [], vencidas: 0, diasVencidas: [] };
   const dias = new Set<number>();
   for (const c of condominios) {
-    if (!condominioAtivo(c) || ja.has(c.id)) continue;
+    // Cadastro rápido do técnico, ainda sem revisão do escritório: não é carteira nem cobrança.
+    if (!condominioAtivo(c) || c.pendente_revisao || ja.has(c.id)) continue;
     if (c.contrato_inicio && c.contrato_inicio.slice(0, 7) > competencia) continue;
     if (!c.valor_mensal_centavos) {
       r.semValor.push({ id: c.id, nome: c.nome });

@@ -10,6 +10,8 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState, Spinner } from '@/components/ui/EmptyState';
 import { Input, Select } from '@/components/ui/Form';
 import { OSModal } from '@/components/os/OSModal';
+import { PausaTecnico } from '@/components/os/PausaTecnico';
+import { PausasDaEquipe } from '@/components/os/PausasDaEquipe';
 import { PlanejarPreventivas } from '@/components/os/PlanejarPreventivas';
 import { PainelPreventivasMes } from '@/components/os/PainelPreventivasMes';
 import { ReorganizarRotas } from '@/components/os/ReorganizarRotas';
@@ -571,6 +573,9 @@ function RotasContent() {
           )}
         </div>
       </div>
+
+      {minhaRota && <PausaTecnico />}
+      {verTodos && <PausasDaEquipe />}
 
       <div className="flex-1 overflow-auto px-4 sm:px-8 py-6">
         <AvisoDadosSalvos em={dadosSalvosEm} onAtualizar={() => void load()} />

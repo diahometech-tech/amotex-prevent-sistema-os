@@ -17,12 +17,15 @@ export function CondominioSelect({
   onChange,
   opcaoTodos,
   id,
+  onCadastrarNovo,
 }: {
   condominios: Item[];
   valor: string;
   onChange: (id: string) => void;
   opcaoTodos?: string;
   id?: string;
+  /** Só para quem pode (técnico): mostra "Não achou? Cadastrar condomínio" quando a busca não acha nada. */
+  onCadastrarNovo?: (termoBuscado: string) => void;
 }) {
   const [termo, setTermo] = useState('');
   const listaId = useId();
@@ -68,7 +71,18 @@ export function CondominioSelect({
           </li>
         ))}
         {filtrados.length === 0 && (
-          <li className="px-3 py-3 text-sm text-amx-muted">Nenhum condomínio encontrado para &lsquo;{termo.trim()}&rsquo;</li>
+          <li className="px-3 py-3 text-sm text-amx-muted flex flex-col gap-2">
+            <span>Nenhum condomínio encontrado para &lsquo;{termo.trim()}&rsquo;</span>
+            {onCadastrarNovo && (
+              <button
+                type="button"
+                onClick={() => onCadastrarNovo(termo.trim())}
+                className="self-start min-h-[44px] rounded-lg border border-amx-blue px-3 text-sm font-semibold text-amx-blue-light hover:text-white hover:bg-amx-blue/20"
+              >
+                Não achou? Cadastrar condomínio
+              </button>
+            )}
+          </li>
         )}
       </ul>
     </div>

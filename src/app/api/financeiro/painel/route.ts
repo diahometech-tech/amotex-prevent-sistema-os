@@ -15,9 +15,11 @@ export async function GET(request: NextRequest) {
   if (!sessaoFinanceiro(request)) return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
   const hoje = hojeISO();
   const atual = hoje.slice(0, 7);
-  const [condominios, cobrancas, reajustes, meta] = await Promise.all([
+  const [todosCondominios, cobrancas, reajustes, meta] = await Promise.all([
     Database.getCondominios(), Database.getCobrancas(), Database.getReajustes(), lerMeta(),
   ]);
+  // Cadastro rápido do técnico ainda pendente de revisão não é carteira.
+  const condominios = todosCondominios.filter((c) => !c.pendente_revisao);
   const competencias = ultimasCompetencias(atual, 12);
   const carteira = evolucaoCarteira(condominios, competencias);
   // Receita: 9 meses pra trás + 3 à frente — as cobranças do mês seguinte já
