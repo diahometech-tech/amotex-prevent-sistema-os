@@ -314,3 +314,16 @@ describe('planejamento mensal com regiões de atuação', () => {
     expect(planejarPreventivasMes({ ...base, regioesAtuacao: { a: [], b: [], c: [] } })).toEqual(sem);
   });
 });
+
+describe('BASE_AMOTEX', () => {
+  it('a rota começa pelo condomínio mais perto da base (Zona Sul)', async () => {
+    const { BASE_AMOTEX, ordenarPorProximidade } = await import('../src/lib/rotas-regiao');
+    const itens = [
+      { id: 'norte', nome: 'Santana', regiao: 'Zona Norte', lat: -23.5016, lng: -46.6247 },
+      { id: 'sul', nome: 'Santo Amaro', regiao: 'Zona Sul', lat: -23.6545, lng: -46.7090 },
+      { id: 'centro', nome: 'Sé', regiao: 'Centro', lat: -23.5505, lng: -46.6340 },
+    ];
+    const ids = ordenarPorProximidade(itens, { lat: BASE_AMOTEX.lat, lng: BASE_AMOTEX.lng }).map((i) => i.id);
+    expect(ids).toEqual(['sul', 'centro', 'norte']);
+  });
+});

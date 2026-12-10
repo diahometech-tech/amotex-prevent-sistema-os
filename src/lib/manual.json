@@ -73,7 +73,7 @@
         {
           "titulo": "Rotas e planejamento de preventivas",
           "passos": [
-            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: o sistema sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
+            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: a rota começa pelo condomínio mais perto da base da Amotex (Av. Washington Luís, 4832) e depois sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
             "Filtre por técnico para ver a rota de cada um.",
             "Filtre por região para ver só a zona que interessa (Centro, Zona Norte, Zona Sul, Zona Leste, Zona Oeste, Grande SP, Outra ou Sem região).",
             "Totais e aviso de rota espalhada: no alto da lista aparecem os totais do dia por região e por técnico. Se o dia de um técnico mistura regiões distantes (por exemplo, Zona Sul e Zona Norte) ou tem uma visita a mais de 15 km da seguinte, aparece uma faixa amarela \"Rota espalhada: ...\". O mesmo aviso aparece ao trocar o técnico ou o dia dentro de uma OS. É só aviso: não bloqueia nada, e você decide se mantém.",
@@ -298,7 +298,7 @@
         {
           "titulo": "Rotas do dia e preventivas do mês",
           "passos": [
-            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: o sistema sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
+            "Em Rotas você vê as visitas do dia, agrupadas por condomínio, na ordem de proximidade: a rota começa pelo condomínio mais perto da base da Amotex (Av. Washington Luís, 4832) e depois sempre põe em seguida o condomínio mais perto do anterior, usando a localização do condomínio no mapa. Condomínio sem localização cai para a ordem por região e CEP. A região aparece em cada parada, com uma cor ao lado do nome; condomínio sem região vem por último; corretiva urgente sobe para o topo. Use as setas para mudar o dia e Hoje para voltar.",
             "Escolha um técnico no filtro para ver a rota dele.",
             "Escolha uma região no filtro para ver só a zona que interessa.",
             "Totais e aviso de rota espalhada: no alto da lista aparecem os totais do dia por região e por técnico. Se o dia de um técnico mistura regiões distantes (por exemplo, Zona Sul e Zona Norte) ou tem uma visita a mais de 15 km da seguinte, aparece uma faixa amarela \"Rota espalhada: ...\". O mesmo aviso aparece ao trocar o técnico ou o dia dentro de uma OS. É só aviso: não bloqueia nada, e você decide se mantém.",
@@ -460,7 +460,7 @@
           "titulo": "Minha rota do dia",
           "passos": [
             "Abra Rotas no menu. A tela mostra só as suas visitas, sob o título Minha rota.",
-            "As paradas vêm numeradas na ordem de proximidade (cada uma é a mais perto da anterior), com a região escrita e uma cor ao lado do condomínio, para você fazer o que fica perto em sequência. Se o condomínio ainda não tem localização no mapa, a ordem segue a região e o CEP. Corretiva urgente sobe para o topo.",
+            "As paradas vêm numeradas na ordem de proximidade (a primeira é a mais perto da base da Amotex, na Av. Washington Luís, 4832, e cada uma depois é a mais perto da anterior), com a região escrita e uma cor ao lado do condomínio, para você fazer o que fica perto em sequência. Se o condomínio ainda não tem localização no mapa, a ordem segue a região e o CEP. Corretiva urgente sobe para o topo.",
             "Se o seu dia mistura regiões distantes (por exemplo, Zona Sul e Zona Norte), aparece uma faixa amarela \"Rota espalhada\". É só um aviso para o gestor reorganizar; você segue a rota normalmente.",
             "Use as setas para ver os próximos dias.",
             "Ao chegar no condomínio, clique em Cheguei no local (na rota ou dentro da OS). Fica registrado \"Chegou às\" com a hora. Sem sinal, a chegada fica guardada no aparelho com a hora do toque e sobe sozinha quando a internet voltar.",

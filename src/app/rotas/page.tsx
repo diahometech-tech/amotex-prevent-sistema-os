@@ -28,8 +28,8 @@ import { BotaoLigar, BotoesMapa } from '@/components/os/LocalDoCondominio';
 import { enderecoCompleto, linkMapa, linkWaze, type TelefoneLocal } from '@/lib/endereco';
 import type { Condominio, OS } from '@/lib/db';
 import { Icon } from '@/components/ui/Icon';
-import { compararGeografico, corDaRegiao, REGIOES } from '@/lib/regioes';
-import { avaliarRotasPorTecnicoDia, ordenarPorProximidade, temCoordenada } from '@/lib/rotas-regiao';
+import { corDaRegiao, REGIOES } from '@/lib/regioes';
+import { avaliarRotasPorTecnicoDia, BASE_AMOTEX, ordenarPorProximidade, temCoordenada } from '@/lib/rotas-regiao';
 
 // GET /api/condominios devolve também o telefone pra ligar ao chegar.
 type CondominioRota = Condominio & { contato_local?: TelefoneLocal | null };
@@ -379,6 +379,9 @@ function RotasContent() {
           {totalUrgentes > 0 ? ` · ${totalUrgentes} urgente${totalUrgentes > 1 ? 's' : ''}` : ''}
           {progresso && progresso.total > 0 ? ` · ${progresso.feitas} de ${progresso.total} feitas${dia === hoje ? ' hoje' : ''}` : ''}
         </p>
+        <p className="text-[12px] text-amx-muted mt-0.5">
+          Ordem a partir da base: {BASE_AMOTEX.endereco}
+        </p>
 
         <div className="flex flex-wrap items-center gap-2 mt-4">
           <Button variant="secondary" size="sm" onClick={() => setDia(somarDias(dia, -1))} aria-label="Dia anterior">
@@ -535,19 +538,21 @@ function nomear(grupos: RotaCondominio[], condominioNome: (id: string) => string
 }
 
 // Ordem da rota: chamado urgente (corretiva, 3h para chegar) primeiro; o resto
-// por proximidade (vizinho mais próximo, a partir da última urgente), usando a
-// localização dos condomínios. Sem coordenada, cai para região e CEP (sem
-// região no fim) — o mesmo de antes.
+// por proximidade (vizinho mais próximo). Tudo parte da base da Amotex
+// (BASE_AMOTEX): as urgentes saem da base, e as demais continuam a partir da
+// última urgente (ou da base, se não há urgente com localização). Sem
+// coordenada, cai para região e CEP (sem região no fim) — o mesmo de antes.
 function ordenarPorRegiao(grupos: GrupoNomeado[], condominios: Map<string, CondominioRota>): GrupoNomeado[] {
   const ponto = (g: GrupoNomeado) => {
     const c = condominios.get(g.condominio_id);
     return { g, nome: g.nome, regiao: c?.regiao, cep: c?.cep, lat: c?.lat, lng: c?.lng };
   };
   const pontos = grupos.map(ponto);
-  const urgentes = pontos.filter((p) => p.g.urgentes > 0).sort((a, b) => compararGeografico(a, b));
+  const base = { lat: BASE_AMOTEX.lat, lng: BASE_AMOTEX.lng };
+  const urgentes = ordenarPorProximidade(pontos.filter((p) => p.g.urgentes > 0), base);
   const demais = pontos.filter((p) => p.g.urgentes === 0);
   const ultima = [...urgentes].reverse().find(temCoordenada);
-  const inicio = ultima && temCoordenada(ultima) ? { lat: ultima.lat, lng: ultima.lng } : undefined;
+  const inicio = ultima && temCoordenada(ultima) ? { lat: ultima.lat, lng: ultima.lng } : base;
   return [...urgentes, ...ordenarPorProximidade(demais, inicio)].map((p) => p.g);
 }
 

@@ -46,6 +46,20 @@ export function distanciaKm(a: Coordenada, b: Coordenada): number {
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/**
+ * Base da Amotex (Av. Washington Luís, 4832 — Santo Amaro/Chácara Flora, Zona
+ * Sul de SP). É de onde os técnicos saem: a rota do dia começa pelo
+ * condomínio mais perto daqui. Coordenada aproximada do trecho da avenida
+ * (OpenStreetMap, CEP 04662); para trocar o endereço da base, mude aqui.
+ */
+export const BASE_AMOTEX = {
+  nome: 'Base Amotex',
+  endereco: 'Av. Washington Luís, 4832',
+  regiao: 'Zona Sul',
+  lat: -23.6518,
+  lng: -46.6787,
+} as const;
+
 const comoGeografico = (p: PontoRota) => ({ nome: p.nome ?? '', regiao: p.regiao, cep: p.cep });
 
 /**
