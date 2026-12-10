@@ -1,5 +1,7 @@
 'use client';
 
+import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
+import { preCarregarOS, salvoEm } from '@/lib/offline-cache';
 import { useEffect, useMemo, useState } from 'react';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
@@ -49,6 +51,7 @@ function RotasContent() {
   const [condominios, setCondominios] = useState<CondominioRota[]>([]);
   const [tecnicos, setTecnicos] = useState<TecnicoLite[]>([]);
   const [loading, setLoading] = useState(true);
+  const [dadosSalvosEm, setDadosSalvosEm] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [visitando, setVisitando] = useState<string | null>(null);
   // Chegadas registradas sem sinal, ainda na fila do aparelho.
@@ -86,6 +89,8 @@ function RotasContent() {
       if (osRes.ok) {
         const data = await osRes.json();
         setOss(data.oss ?? []);
+        setDadosSalvosEm(salvoEm(osRes));
+        if (!salvoEm(osRes) && user?.role === 'tecnico') void preCarregarOS(data.oss ?? [], user.id);
       } else {
         const data = await osRes.json().catch(() => ({}));
         setError(data.error || 'Não foi possível carregar as rotas.');
@@ -414,7 +419,8 @@ function RotasContent() {
       </div>
 
       <div className="flex-1 overflow-auto px-4 sm:px-8 py-6">
-        {error && (
+        <AvisoDadosSalvos em={dadosSalvosEm} onAtualizar={() => void load()} />
+      {error && (
           <p className="text-xs font-semibold text-amx-red-hover bg-amx-red/10 rounded-lg px-3 py-2 mb-4">{error}</p>
         )}
 

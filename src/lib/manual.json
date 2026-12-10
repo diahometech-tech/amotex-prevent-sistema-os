@@ -539,6 +539,18 @@
           ]
         },
         {
+          "titulo": "Trabalhar sem sinal",
+          "passos": [
+            "Antes de sair, abra o Sistema com sinal (Wi-Fi ou 4G) pelo menos uma vez no celular e deixe a lista de OS carregar. Assim as suas OS de hoje e de amanhã ficam guardadas no aparelho. Se nunca abriu com sinal naquele celular, não há o que mostrar sem sinal.",
+            "Sem sinal, o Sistema abre normalmente e mostra o aviso amarelo \"Sem sinal — mostrando dados salvos às HH:MM\". Quando o sinal voltar, toque em Atualizar (ou espere: a tela se atualiza sozinha).",
+            "Sem sinal você pode: marcar e desmarcar itens do checklist, acrescentar item, cadastrar equipamento, tirar fotos, assinar, tocar em Estou a caminho, Cheguei no local e Finalizar OS.",
+            "O que foi feito sem sinal aparece na hora, com o selo cinza \"aguardando envio\". Na faixa amarela no topo aparece \"N envios aguardando sinal\"; toque nela para ver a lista. Quando o sinal voltar, tudo sobe sozinho, na ordem, e o selo some. Não precisa fazer de novo.",
+            "Finalizar OS sem sinal só libera se estiver tudo certo (checklist obrigatório, fotos e assinaturas). A OS fica como \"Finalizada — aguardando envio\" e é a última coisa a subir: o PDF e o aviso ao condomínio saem quando o sinal voltar. A hora da finalização é a hora em que você tocou.",
+            "Se o servidor não aceitar algo, aparece uma faixa vermelha com o motivo (por exemplo, \"OS já cancelada\" ou item obrigatório pendente). Leia, corrija e refaça; toque em Descartar para tirar o aviso. Uma finalização recusada volta a deixar a OS aberta para você finalizar de novo.",
+            "Não saia do Sistema (Sair) com envios aguardando: eles ficam no aparelho, mas só sobem depois que você entrar de novo com sinal. Abrir corretiva, assumir OS, trocar contatos e remover foto ainda precisam de sinal."
+          ]
+        },
+        {
           "titulo": "Finalizar",
           "passos": [
             "O botão Finalizar OS só libera quando estiver tudo completo. Abaixo dele aparece a lista do que ainda falta.",

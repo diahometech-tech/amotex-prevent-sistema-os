@@ -11,6 +11,8 @@ import { Spinner } from '@/components/ui/EmptyState';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { TrocarSenhaModal } from './TrocarSenhaModal';
 import { FilaEnvioAviso } from './FilaEnvioAviso';
+import { limparDadosOffline, registrarServiceWorker } from '@/lib/offline-cache';
+import { listarFila } from '@/lib/fila-envio';
 import { AlertaCorretiva } from './AlertaCorretiva';
 import { AppCelularMenu } from './AppCelularMenu';
 import { AppCelularContext, useAppCelularEstado, type AppCelular } from '@/lib/useAppCelular';
@@ -247,6 +249,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const app = useAppCelularEstado();
   const [user, setUser] = useState<AmxUser | null>(null);
   const [loading, setLoading] = useState(true);
+  // Sem rede e sem cópia de /api/auth/me: o aparelho nunca abriu o app com sinal.
+  const [semDadosOffline, setSemDadosOffline] = useState(false);
+
+  // Service worker para abrir o app sem sinal (independe de aviso/push).
+  useEffect(() => registrarServiceWorker(), []);
 
   useEffect(() => {
     let cancelled = false;
@@ -260,6 +267,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           const data = await r.json();
           if (!cancelled) setUser(data.user);
         }
+      })
+      .catch(() => {
+        if (!cancelled) setSemDadosOffline(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -362,7 +372,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [user, semAcesso]);
 
   const handleLogout = async () => {
+    const pendentes = (await listarFila().catch(() => [])).filter((i) => !i.recusado).length;
+    if (
+      pendentes > 0 &&
+      !window.confirm(
+        `Você tem ${pendentes} envio(s) aguardando sinal. Eles ficam guardados no aparelho, mas só sobem quando você entrar de novo com sinal. Sair mesmo?`
+      )
+    ) {
+      return;
+    }
     await fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    await limparDadosOffline();
     window.location.href = '/login';
   };
 
@@ -376,6 +396,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Redirecionamento pro /login já está em andamento — não renderiza nada
   // do conteúdo protegido nesse meio-tempo.
+  if (!user && semDadosOffline) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-amx-bg p-6 text-center">
+        <p className="text-sm text-white max-w-xs">
+          Sem sinal e sem dados guardados neste aparelho. Abra o Sistema uma vez com sinal (Wi-Fi ou 4G) para poder usar sem sinal depois.
+        </p>
+      </div>
+    );
+  }
   if (!user) return null;
 
   if (semAcesso) {

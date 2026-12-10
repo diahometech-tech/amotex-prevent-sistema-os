@@ -18,6 +18,17 @@ export const TODOS_OS_PERFIS: UserRole[] = ['admin', 'secretaria', 'tecnico', 's
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: '2026-12-10-modo-sem-sinal',
+    data: '2026-12-10',
+    titulo: 'Agora dá para trabalhar sem sinal',
+    itens: [
+      'Abra o Sistema com sinal antes de sair: as suas OS de hoje e de amanhã ficam guardadas no celular.',
+      'Sem sinal você marca o checklist, cadastra equipamento, tira fotos, assina e finaliza a OS. Tudo aparece com o selo "aguardando envio" e sobe sozinho quando o sinal voltar.',
+      'Se algo não for aceito, aparece uma faixa vermelha com o motivo. Veja em Ajuda, seção Trabalhar sem sinal.',
+    ],
+    perfis: ['tecnico'],
+  },
+  {
     id: '2026-12-10-busca-como-chegar-alerta',
     data: '2026-12-10',
     titulo: 'Busca de condomínio, Como chegar e alerta de corretiva',

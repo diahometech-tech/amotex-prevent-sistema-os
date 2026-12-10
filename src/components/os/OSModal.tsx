@@ -15,14 +15,16 @@ import { HistoricoCondominio } from '@/components/os/HistoricoCondominio';
 import { useAmxUser } from '@/components/layout/AppShell';
 import { avaliarAssumirOS, isEscritorio, podeAbrirOS, podeAgendarOS, podeApagarOS, podeCancelarOS, podeEditarComoChegar, podeEditarContatoEmCampo, podeEditarEquipamento, podeMarcarACaminho, podeOperarCampo, podeVerLocalizacao, podeVerModulo } from '@/lib/roles';
 import { computeOsPrioridade, OS_STATUS_LABELS, OS_TIPO_LABELS } from '@/lib/os-priority';
-import { pendenciasFinalizacao } from '@/lib/os-finalizacao';
 import { formatarDataCurta } from '@/lib/os-agenda';
 import { textoChegada, slaChegada, fmtHora } from '@/lib/os-sla';
 import { linkMapaCoordenadas, textoPrecisao } from '@/lib/localizacao';
 import { obterLocalizacao, corpoComLocalizacao, pedirLocalizacao, type ResultadoPedido } from '@/lib/localizacao-cliente';
 import { textoAviso, type ResultadoAviso } from '@/lib/aviso';
 import { useTick } from '@/lib/useTick';
-import { enfileirar, ouvirFila } from '@/lib/fila-envio';
+import { descartarItem, enfileirar, listarFila, ouvirFila } from '@/lib/fila-envio';
+import { aplicarPendentesNoChecklist, ehIdLocal, pendenciasFinalizacaoComFila, type ChecklistItemView } from '@/lib/fila-regras';
+import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
+import { salvoEm } from '@/lib/offline-cache';
 import { useFilaEnvio } from '@/lib/useFilaEnvio';
 import { fotoReduzidaDataUrl } from '@/lib/imagem-cliente';
 import { equipamentosObrigatorios, nomeEquipamentoDoItem } from '@/lib/os-finalizacao';
@@ -34,6 +36,20 @@ import type { VinculosOS } from '@/lib/os-vinculos';
 import { Icon } from '@/components/ui/Icon';
 import { AcompanharTecnico } from '@/components/mapa/AcompanharTecnico';
 import { CompartilharLocalizacao } from '@/components/mapa/CompartilharLocalizacao';
+
+// Pedido direto (com sinal). Sem resposta em `ms` ou com a rede caída devolve
+// null — quem chamou então guarda a ação na fila, que repete sem duplicar.
+async function tentarDireto(url: string, init: RequestInit, ms = 12_000): Promise<Response | null> {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(t);
+  }
+}
 
 type Tab = 'checklist' | 'fotos' | 'assinaturas' | 'historico' | 'condominio';
 
@@ -75,6 +91,10 @@ export function OSModal({
   const [os, setOs] = useState<OS | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  // Dados da OS vindos da cópia guardada (sem sinal) e contador para recarregar quando o sinal volta.
+  const [dadosSalvosEm, setDadosSalvosEm] = useState<string | null>(null);
+  const [recarga, setRecarga] = useState(0);
+  const [temEquipamentos, setTemEquipamentos] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>('checklist');
   const [actionError, setActionError] = useState('');
   // OS anterior aberta a partir do "Histórico do condomínio" (só leitura).
@@ -113,7 +133,9 @@ export function OSModal({
   // Chegada registrada sem sinal: guarda a hora do toque e sobe sozinha.
   const chegadaPendente = fila.find((i) => i.tipo === 'chegada' && !i.recusado);
   const aCaminhoPendente = fila.find((i) => i.tipo === 'a_caminho' && !i.recusado);
-  const aguardandoEnvio = fila.filter((i) => !i.recusado).length;
+  // Finalização guardada no aparelho (sem sinal) ou recusada pelo servidor.
+  const finalizarPendente = fila.find((i) => i.tipo === 'finalizar' && !i.recusado);
+  const finalizarRecusada = fila.find((i) => i.tipo === 'finalizar' && i.recusado);
   const zeladorPendente = assinaturaPendente('zelador');
   const nomeZeladorPadrao = contatos.find((c) => c.papel === 'zelador' && c.ativo)?.nome ?? '';
   const nomeZelador = nomeZeladorEdit ?? nomeZeladorPadrao;
@@ -128,9 +150,18 @@ export function OSModal({
         if (e.tipo === 'foto_enviada' && e.foto.os_id === osId) {
           setFotos((prev) => (prev.some((f) => f.id === e.foto.id) ? prev : [...prev, e.foto]));
         }
-        if ((e.tipo === 'assinatura_enviada' || e.tipo === 'chegada_enviada' || e.tipo === 'a_caminho_enviado') && e.os.id === osId) {
+        if ((e.tipo === 'assinatura_enviada' || e.tipo === 'chegada_enviada' || e.tipo === 'a_caminho_enviado' || e.tipo === 'finalizar_enviado') && e.os.id === osId) {
           setOs(e.os);
           onChangedRef.current(e.os);
+        }
+        if (e.tipo === 'mudou' || e.tipo === 'sessao_expirada' || e.item.os_id !== osId) return;
+        if (e.tipo === 'checklist_item_enviado') {
+          setChecklist((prev) => prev.map((i) => (i.id === e.checklistItem.id ? e.checklistItem : i)));
+        }
+        if (e.tipo === 'checklist_novo_enviado' || e.tipo === 'equipamento_enviado') {
+          const novo = e.checklistItem;
+          if (novo) setChecklist((prev) => (prev.some((i) => i.id === novo.id) ? prev : [...prev, novo]));
+          if (e.tipo === 'equipamento_enviado') setTemEquipamentos(true);
         }
       }),
     [osId]
@@ -164,6 +195,8 @@ export function OSModal({
         if (cancelled) return;
         if (res.ok) {
           const data = await res.json();
+          setDadosSalvosEm(salvoEm(res));
+          setLoadError('');
           setOs(data.os);
           setDonoNome(data.tecnico_nome ?? null);
           setChecklist(data.checklist || []);
@@ -193,7 +226,15 @@ export function OSModal({
     return () => {
       cancelled = true;
     };
-  }, [osId, user?.role]);
+  }, [osId, user?.role, recarga]);
+
+  // Sinal voltou enquanto a tela mostrava a cópia guardada: busca a OS de novo.
+  useEffect(() => {
+    if (!dadosSalvosEm) return;
+    const aoVoltar = () => setRecarga((n) => n + 1);
+    window.addEventListener('online', aoVoltar);
+    return () => window.removeEventListener('online', aoVoltar);
+  }, [dadosSalvosEm]);
 
   // Diretório de técnicos pro bloco de agendamento. Mesmo cuidado de
   // src/app/page.tsx: técnico recebe {id, nome} sem `papel`.
@@ -213,36 +254,22 @@ export function OSModal({
     };
   }, [podeAgenda]);
 
-  const isClosed = os?.status === 'finalizada' || os?.status === 'cancelada';
-  // Mesma função que o backend usa em Database.finalizarOS — o botão trava
-  // exatamente pelo que o servidor recusaria.
-  // Envio ainda no aparelho também trava: o PDF sairia sem aquela foto.
-  // O que está na fila conta como feito na lista (o técnico não precisa
-  // refazer); a linha "aguardando rede" é que segura o botão.
-  const pendencias = os
-    ? [
-        ...pendenciasFinalizacao({
-          os: {
-            ...os,
-            assinatura_tecnico_url: os.assinatura_tecnico_url || assinaturaPendente('tecnico')?.data,
-            assinatura_zelador_url: os.assinatura_zelador_url || assinaturaPendente('zelador')?.data,
-            assinatura_zelador_nome:
-              os.assinatura_zelador_nome || (zeladorPendente?.tipo === 'assinatura' ? zeladorPendente.nome : undefined),
-          },
-          checklist,
-          fotos: [...fotos, ...fotosPendentes.filter((p) => !p.recusado)],
-        }),
-        ...(aguardandoEnvio > 0 ? [`${aguardandoEnvio} envio(s) aguardando rede — finalize depois que subirem`] : []),
-      ]
-    : [];
+  // Finalização guardada no aparelho já trava a tela como se a OS estivesse encerrada.
+  const isClosed = os?.status === 'finalizada' || os?.status === 'cancelada' || !!finalizarPendente;
+  // Mesma regra que o servidor usa em Database.finalizarOS — o botão trava
+  // exatamente pelo que o servidor recusaria. O que está guardado no aparelho
+  // (foto, assinatura, item marcado, equipamento novo) conta como feito: a fila
+  // sobe tudo antes da finalização, então não precisa esperar o sinal.
+  const pendencias = os ? pendenciasFinalizacaoComFila({ os, checklist, fotos, fila }) : [];
+  const checklistView: ChecklistItemView[] = os ? aplicarPendentesNoChecklist(checklist, fila, os) : checklist;
   const campoLiberado = podeCampo && (!ehTecnico || os?.tecnico_id === user?.id);
   const podeFinalizar = campoLiberado && !isClosed && pendencias.length === 0;
 
   // Cadastro do parque de máquinas na 1ª vistoria: o técnico cadastra o
   // equipamento aqui mesmo e o item "Inspecionar …" nasce no checklist.
+  const temEquipPendente = fila.some((i) => i.tipo === 'equipamento' && !i.recusado);
   const podeCadastrarEquip = podeEditarEquipamento(user?.role) && campoLiberado && !isClosed;
   const condominioId = os?.condominio_id;
-  const [temEquipamentos, setTemEquipamentos] = useState<boolean | null>(null);
   const [cadastrandoEquip, setCadastrandoEquip] = useState(false);
   const [salvandoEquip, setSalvandoEquip] = useState(false);
   const [erroEquip, setErroEquip] = useState('');
@@ -270,17 +297,31 @@ export function OSModal({
     };
   }, [podeCadastrarEquip, condominioId, tab]);
 
+  // Há envio da OS guardado no aparelho? Então a ação nova também vai pela fila,
+  // para manter a ordem (ex.: não marcar direto um item que ainda tem marcação velha na fila).
+  const temPendenteDaOS = async () => (await listarFila()).some((i) => i.os_id === osId && !i.recusado);
+
   // Devolve true se salvou (o form usa pra limpar no "Salvar e cadastrar outro").
+  // Sem sinal, o equipamento fica guardado no aparelho (aparece na lista com selo) e sobe sozinho.
   const salvarEquipamento = async (data: EquipamentoFormData): Promise<boolean> => {
     setSalvandoEquip(true);
     setErroEquip('');
     setAvisoEquip('');
+    const nome = `${data.tipo || 'Equipamento'}${data.identificacao ? ` — ${data.identificacao}` : ''}`;
     try {
-      const res = await fetch(`/api/condominios/${condominioId}/equipamentos`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...data, os_id: osId }),
-      });
+      const guardar = async () => {
+        await enfileirar({ tipo: 'equipamento', os_id: osId, condominio_id: condominioId as string, corpo: { ...data } });
+        setTemEquipamentos(true);
+        setAvisoEquip(`${nome} guardado no aparelho. Sobe sozinho quando tiver sinal. Cadastre o próximo.`);
+        return true;
+      };
+      if (await temPendenteDaOS()) return await guardar();
+      const res = await tentarDireto(
+        `/api/condominios/${condominioId}/equipamentos`,
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, os_id: osId }) },
+        25_000
+      );
+      if (!res) return await guardar();
       const resp: { checklistItem?: ChecklistItem; error?: string } = await res.json().catch(() => ({}));
       if (!res.ok) {
         setErroEquip(resp.error || 'Não foi possível salvar o equipamento.');
@@ -288,10 +329,10 @@ export function OSModal({
       }
       if (resp.checklistItem) setChecklist((prev) => [...prev, resp.checklistItem!]);
       setTemEquipamentos(true);
-      setAvisoEquip(`${data.tipo || 'Equipamento'}${data.identificacao ? ` — ${data.identificacao}` : ''} salvo. Cadastre o próximo.`);
+      setAvisoEquip(`${nome} salvo. Cadastre o próximo.`);
       return true;
     } catch {
-      setErroEquip('Sem conexão. Tente de novo.');
+      setErroEquip('Não foi possível guardar o equipamento. Tente de novo.');
       return false;
     } finally {
       setSalvandoEquip(false);
@@ -328,17 +369,31 @@ export function OSModal({
 
   // Alterna o item do checklist. Desmarcar (item marcado por engano) é permitido
   // enquanto a OS está aberta para o campo; não pede confirmação (é reversível).
-  const alternarChecklistItem = async (item: ChecklistItem) => {
+  // Sem sinal, a marcação fica guardada no aparelho (com a hora do toque) e a
+  // tela já mostra o item marcado, com selo de "aguardando envio".
+  const alternarChecklistItem = async (item: ChecklistItemView) => {
     const marcar = !item.concluido;
     setActionError('');
-    setChecklist((prev) => prev.map((i) => (i.id === item.id ? { ...i, concluido: marcar } : i)));
-    const voltar = () => setChecklist((prev) => prev.map((i) => (i.id === item.id ? { ...i, concluido: item.concluido } : i)));
+    const feito_em = new Date().toISOString();
+    const guardar = () => enfileirar({ tipo: 'checklist_item', os_id: osId, item_id: item.id, concluido: marcar, feito_em });
     try {
-      const res = await fetch(`/api/os/${osId}/checklist/${item.id}`, {
+      // Item que ainda não existe no servidor, ou fila com pendências da OS: só pela fila.
+      if (ehIdLocal(item.id) || (await temPendenteDaOS())) {
+        await guardar();
+        return;
+      }
+      setChecklist((prev) => prev.map((i) => (i.id === item.id ? { ...i, concluido: marcar } : i)));
+      const voltar = () => setChecklist((prev) => prev.map((i) => (i.id === item.id ? { ...i, concluido: item.concluido } : i)));
+      const res = await tentarDireto(`/api/os/${osId}/checklist/${item.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ concluido: marcar }),
+        body: JSON.stringify({ concluido: marcar, feito_em }),
       });
+      if (!res) {
+        voltar();
+        await guardar();
+        return;
+      }
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.item) {
         setChecklist((prev) => prev.map((i) => (i.id === item.id ? data.item : i)));
@@ -347,19 +402,27 @@ export function OSModal({
         setActionError(data.error || 'Falha ao atualizar o item do checklist.');
       }
     } catch {
-      voltar();
-      setActionError('Erro de conexão ao atualizar o item.');
+      setActionError('Não foi possível guardar a marcação. Tente de novo.');
     }
   };
 
   const addChecklistItem = async (descricao: string, obrigatorio: boolean) => {
     setActionError('');
     try {
-      const res = await fetch(`/api/os/${osId}/checklist`, {
+      if (await temPendenteDaOS()) {
+        await enfileirar({ tipo: 'checklist_novo', os_id: osId, descricao, obrigatorio });
+        return;
+      }
+      const clientId = crypto.randomUUID();
+      const res = await tentarDireto(`/api/os/${osId}/checklist`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ descricao, obrigatorio }),
+        body: JSON.stringify({ descricao, obrigatorio, client_id: clientId }),
       });
+      if (!res) {
+        await enfileirar({ tipo: 'checklist_novo', os_id: osId, descricao, obrigatorio });
+        return;
+      }
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.item) {
         setChecklist((prev) => [...prev, data.item]);
@@ -367,7 +430,7 @@ export function OSModal({
         setActionError(data.error || 'Falha ao adicionar item.');
       }
     } catch {
-      setActionError('Erro de conexão ao adicionar item.');
+      setActionError('Não foi possível guardar o item. Tente de novo.');
     }
   };
 
@@ -447,18 +510,36 @@ export function OSModal({
   // Finalizar não é uma rota própria — é PATCH /api/os/:id com
   // { finalizar: true } (a trava de qualidade roda dentro de
   // Database.finalizarOS e volta 422 se algo obrigatório ficou pendente).
+  // Sem sinal: valida aqui com a mesma regra (o botão já trava por `pendencias`),
+  // guarda a finalização com a hora do toque e ela sobe DEPOIS de tudo da OS.
   const finalizar = async () => {
     if (!podeFinalizar) return;
     setBusyAction(true);
     setActionError('');
+    const horaDoToque = new Date().toISOString();
     try {
       // Localização do celular na finalização (nunca trava: sem ela, finaliza igual).
       const localizacao = await obterLocalizacao();
-      const res = await fetch(`/api/os/${osId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ finalizar: true, ...corpoComLocalizacao('finalizacao', localizacao) }),
-      });
+      const guardar = () =>
+        enfileirar({ tipo: 'finalizar', os_id: osId, finalizado_em: horaDoToque, ...(localizacao ? { localizacao } : {}) });
+      if (await temPendenteDaOS()) {
+        await guardar();
+        return;
+      }
+      // A finalização gera o PDF: pode demorar. Passou do tempo = repete pela fila (o servidor aceita repetir).
+      const res = await tentarDireto(
+        `/api/os/${osId}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ finalizar: true, finalizado_em: horaDoToque, ...corpoComLocalizacao('finalizacao', localizacao) }),
+        },
+        45_000
+      );
+      if (!res) {
+        await guardar();
+        return;
+      }
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.os) {
         setOs(data.os);
@@ -467,7 +548,7 @@ export function OSModal({
         setActionError(data.error || 'Falha ao finalizar OS.');
       }
     } catch {
-      setActionError('Erro de conexão.');
+      setActionError('Não foi possível finalizar. Tente de novo.');
     } finally {
       setBusyAction(false);
     }
@@ -632,7 +713,19 @@ export function OSModal({
             onClose={onClose}
           />
           <div className="p-5 flex flex-col gap-4">
-            <OsSummary os={os} mostrarCanal={user?.role !== 'sindico'} />
+            <AvisoDadosSalvos em={dadosSalvosEm} onAtualizar={() => setRecarga((n) => n + 1)} />
+            {finalizarRecusada && (
+              <div role="alert" className="rounded-lg border border-amx-red bg-amx-red/10 px-3.5 py-3 flex flex-col gap-2">
+                <p className="text-[13px] font-semibold text-amx-red-hover">
+                  A finalização que ficou guardada no aparelho NÃO foi aceita: {finalizarRecusada.erro}
+                </p>
+                <p className="text-xs text-white">Corrija o que falta e toque em Finalizar OS de novo.</p>
+                <Button size="sm" variant="secondary" className="w-fit" onClick={() => descartarItem(finalizarRecusada.id)}>
+                  Entendi, descartar aviso
+                </Button>
+              </div>
+            )}
+            <OsSummary os={os} mostrarCanal={user?.role !== 'sindico'} finalizadaPendente={!!finalizarPendente} />
 
             <LocalDoCondominio
               condominio={condominio}
@@ -856,7 +949,7 @@ export function OSModal({
                 )}
                 <div className="flex flex-col gap-1">
                   <Button size="sm" onClick={finalizar} disabled={!podeFinalizar || busyAction}>
-                    {busyAction ? 'Finalizando...' : 'Finalizar OS'}
+                    {busyAction ? 'Finalizando...' : finalizarPendente ? 'Finalização guardada' : 'Finalizar OS'}
                   </Button>
                   {pendencias.length > 0 && (
                     <ul className="text-[11px] font-semibold text-amx-amber list-disc pl-4">
@@ -912,7 +1005,7 @@ export function OSModal({
 
             {tab === 'checklist' && (
               <ChecklistTab
-                items={checklist}
+                items={checklistView}
                 readOnly={!campoLiberado || isClosed}
                 onAlternar={alternarChecklistItem}
                 osStatus={os.status}
@@ -924,7 +1017,7 @@ export function OSModal({
                 onFotoEquip={(equipamentoId, momento, file) => uploadFoto(momento, file, equipamentoId)}
                 onRemoverFoto={podeRemoverFoto ? setFotoParaRemover : undefined}
                 podeCadastrarEquip={podeCadastrarEquip}
-                temEquipamentos={temEquipamentos}
+                temEquipamentos={temEquipamentos || temEquipPendente ? true : temEquipamentos}
                 onCadastrarEquip={() => setCadastrandoEquip(true)}
                 onRemoverEquip={setEquipParaRemover}
               />
@@ -1358,14 +1451,18 @@ function SlaBox({ os }: { os: OS }) {
   );
 }
 
-function OsSummary({ os, mostrarCanal }: { os: OS; mostrarCanal: boolean }) {
+function OsSummary({ os, mostrarCanal, finalizadaPendente }: { os: OS; mostrarCanal: boolean; finalizadaPendente?: boolean }) {
   const prioridade = computeOsPrioridade(os);
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Badge tone={os.tipo === 'corretiva' ? 'red' : 'info'}>{OS_TIPO_LABELS[os.tipo]}</Badge>
       {/* Um selo só de situação: encerrada mostra o status, não "Encerrada" + "Finalizada". */}
-      {os.status !== 'finalizada' && os.status !== 'cancelada' && <Badge tone={prioridade.tone}>{prioridade.label}</Badge>}
-      <Badge tone={os.status === 'finalizada' ? 'success' : 'neutral'}>{OS_STATUS_LABELS[os.status]}</Badge>
+      {os.status !== 'finalizada' && os.status !== 'cancelada' && !finalizadaPendente && <Badge tone={prioridade.tone}>{prioridade.label}</Badge>}
+      {finalizadaPendente ? (
+        <Badge tone="warning">Finalizada — aguardando envio</Badge>
+      ) : (
+        <Badge tone={os.status === 'finalizada' ? 'success' : 'neutral'}>{OS_STATUS_LABELS[os.status]}</Badge>
+      )}
       {mostrarCanal && os.canal_abertura === 'condominio' && <Badge tone="warning">Aberta pelo condomínio</Badge>}
       {os.origem === 'hermes_automatica' && <Badge tone="navy"><span className="inline-flex items-center gap-1"><Icon name="sensor" size={12} />Aberta automaticamente pelo Hermes</span></Badge>}
     </div>
@@ -1541,12 +1638,12 @@ function ChecklistTab({
   osStatus,
   visaoSindico,
 }: {
-  items: ChecklistItem[];
+  items: ChecklistItemView[];
   readOnly: boolean;
   osStatus: OS['status'];
   /** Síndico lendo: numa OS finalizada, o que não se aplicou fica recolhido. */
   visaoSindico: boolean;
-  onAlternar: (item: ChecklistItem) => void;
+  onAlternar: (item: ChecklistItemView) => void;
   onAdd: (descricao: string, obrigatorio: boolean) => void;
   fotoObrigatoria: Set<string>;
   fotosEquip: Foto[];
@@ -1585,7 +1682,7 @@ function ChecklistTab({
     setAdding(false);
   };
 
-  const renderItem = (item: ChecklistItem) => {
+  const renderItem = (item: ChecklistItemView) => {
             // Item obrigatório e pendente ganha borda vermelha — é ele que
             // está travando o botão "Finalizar OS" (ver podeFinalizar acima).
             const bloqueando = !encerrada && item.obrigatorio && !item.concluido;
@@ -1621,6 +1718,12 @@ function ChecklistTab({
                 >
                   {item.descricao}
                 </span>
+                {item.pendente && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amx-muted shrink-0">
+                    <Icon name="relogio" size={12} />
+                    aguardando envio
+                  </span>
+                )}
                 {!encerrada && item.obrigatorio && !item.concluido && (
                   <span className="font-heading text-[9px] font-semibold text-amx-red tracking-wider shrink-0">OBRIG.</span>
                 )}
@@ -1636,6 +1739,7 @@ function ChecklistTab({
                 )}
                 {item.equipamento_id &&
                   !readOnly &&
+                  !item.pendente &&
                   !item.concluido &&
                   !fotosEquip.some((f) => f.equipamento_id === item.equipamento_id) &&
                   !pendentesEquip.some((p) => p.equipamento_id === item.equipamento_id) && (

@@ -1,21 +1,288 @@
-// Service worker do app Amotex Prevent: SÓ trata aviso (push) e o toque na
-// notificação. NÃO guarda página, script nem resposta de API em cache: um
-// service worker com cache já serviu versão velha depois de deploy neste
-// sistema. O `fetch` abaixo existe só porque alguns navegadores exigem um
-// ouvinte para oferecer "Instalar o app"; ele não responde nada, então toda
-// requisição segue direto para a rede, como se o service worker não existisse.
-// Não mexe na fila offline de foto/assinatura (src/lib/fila-envio.ts): ela
-// roda na página, com IndexedDB.
+// Service worker do app Amotex Prevent: (1) aviso (push) e toque na
+// notificação; (2) abrir o app e ver a OS SEM SINAL (casa de bombas, subsolo).
+//
+// REGRA DO CACHE (por que isto NÃO repete o bug antigo de "versão velha depois
+// do deploy"): quando a rede responde, a resposta da rede SEMPRE vence; o cache
+// só é lido quando a rede falha (ou passa de alguns segundos sem responder).
+//  - Páginas (navegação): rede primeiro; guarda uma cópia; sem rede, serve a
+//    cópia daquela página (ou a tela inicial/rota do dia).
+//  - /_next/static/*: cache primeiro, porque o nome do arquivo tem hash e o
+//    conteúdo nunca muda — não existe "versão velha" de um arquivo com hash.
+//  - GET de dados da OS (lista, detalhe, equipamentos, quem sou eu): rede
+//    primeiro, cópia só sem rede, com o cabeçalho X-Offline-Cache: 1 e a hora em
+//    que foi guardada (X-Offline-Salvo-Em) — a tela avisa "mostrando dados salvos".
+//    SÓ para o técnico (papel lido de /api/auth/me): dados de outros perfis
+//    nunca ficam guardados.
+//  - POST/PATCH/DELETE nunca passam por aqui: sem rede falham e a página os põe
+//    na fila (src/lib/fila-envio.ts).
+// `cache: 'no-store'` do fetch da página só desliga o cache HTTP do navegador;
+// o service worker intercepta do mesmo jeito (por isso vale a regra acima).
+// Logout ou troca de usuário apagam os dados guardados (mensagem 'limpar').
+// Versão nova do sw.js apaga os caches da versão antiga no `activate`.
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+const VERSAO = 'v1';
+const C_ESTATICO = 'amx-estatico-' + VERSAO;
+const C_PAGINAS = 'amx-paginas-' + VERSAO;
+const C_API = 'amx-api-' + VERSAO;
+const C_META = 'amx-meta-' + VERSAO;
+const META_URL = '/__amx_meta';
+const ESPERA_REDE_MS = 4000;
+const MAX_ESTATICOS = 400;
+const PAGINAS_BASE = ['/', '/rotas'];
+
+self.addEventListener('install', (event) => {
+  // Guarda as telas principais (melhor esforço; falha de rede não impede instalar).
+  event.waitUntil(
+    aquecerPaginas(PAGINAS_BASE).catch(() => {}).then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    (async () => {
+      const manter = [C_ESTATICO, C_PAGINAS, C_API, C_META];
+      for (const nome of await caches.keys()) {
+        if (nome.startsWith('amx-') && !manter.includes(nome)) await caches.delete(nome);
+      }
+      await self.clients.claim();
+    })()
+  );
 });
 
-self.addEventListener('fetch', () => {});
+function comEspera(promessa, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error('demorou')), ms);
+    promessa.then(
+      (v) => { clearTimeout(t); resolve(v); },
+      (e) => { clearTimeout(t); reject(e); }
+    );
+  });
+}
+
+async function papelAtual() {
+  try {
+    const c = await caches.open(C_META);
+    const r = await c.match(META_URL);
+    return r ? await r.json() : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function limparDados() {
+  await caches.delete(C_API);
+  await caches.delete(C_PAGINAS);
+  await caches.delete(C_META);
+}
+
+// Guarda quem está logado. Usuário diferente do anterior: apaga o que era do outro.
+async function registrarUsuario(resposta) {
+  try {
+    const dados = await resposta.clone().json();
+    const u = dados && dados.user;
+    if (!u) return;
+    const antes = await papelAtual();
+    if (antes && antes.id !== u.id) await limparDados();
+    const meta = await caches.open(C_META);
+    await meta.put(META_URL, new Response(JSON.stringify({ id: u.id, role: u.role })));
+    if (u.role !== 'tecnico') await caches.delete(C_API);
+  } catch (e) {
+    // sem JSON: ignora
+  }
+}
+
+function comMarca(resposta) {
+  const h = new Headers(resposta.headers);
+  h.set('X-Offline-Salvo-Em', new Date().toISOString());
+  return new Response(resposta.clone().body, { status: resposta.status, statusText: resposta.statusText, headers: h });
+}
+
+function doCache(resposta) {
+  const h = new Headers(resposta.headers);
+  h.set('X-Offline-Cache', '1');
+  return new Response(resposta.body, { status: resposta.status, statusText: resposta.statusText, headers: h });
+}
+
+// O que de /api pode ficar guardado: só leituras do fluxo da OS.
+function apiGuardavel(caminho) {
+  return (
+    caminho === '/api/os' ||
+    caminho === '/api/auth/me' ||
+    caminho === '/api/condominios' ||
+    caminho === '/api/users' ||
+    /^\/api\/os\/[^/]+$/.test(caminho) ||
+    /^\/api\/condominios\/[^/]+\/equipamentos$/.test(caminho)
+  );
+}
+
+async function aquecerPaginas(urls) {
+  const cache = await caches.open(C_PAGINAS);
+  for (const url of urls) {
+    try {
+      const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store' });
+      if (!r.ok || r.redirected) continue;
+      await cache.put(url, r.clone());
+      // As telas só funcionam sem rede se os arquivos delas também estiverem guardados.
+      const html = await r.text();
+      const achados = html.match(/\/_next\/static\/[^"'\s\\)<>]+\.(?:js|css)/g) || [];
+      const estaticos = await caches.open(C_ESTATICO);
+      for (const a of new Set(achados)) {
+        if (await estaticos.match(a)) continue;
+        try {
+          const ar = await fetch(a);
+          if (ar.ok) await estaticos.put(a, ar);
+        } catch (e) { /* segue */ }
+      }
+    } catch (e) { /* sem rede: segue */ }
+  }
+}
+
+async function enxugarEstaticos(cache) {
+  const chaves = await cache.keys();
+  if (chaves.length > MAX_ESTATICOS) {
+    for (const k of chaves.slice(0, chaves.length - MAX_ESTATICOS)) await cache.delete(k);
+  }
+}
+
+async function paginaDeReserva(url) {
+  const cache = await caches.open(C_PAGINAS);
+  return (
+    (await cache.match(url.pathname + url.search)) ||
+    (await cache.match(url.pathname, { ignoreSearch: true })) ||
+    (await cache.match('/')) ||
+    (await cache.match('/rotas'))
+  );
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  const caminho = url.pathname;
+
+  // Navegação: rede primeiro (4 s), cópia só se a rede falhar.
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      (async () => {
+        const rede = fetch(req);
+        try {
+          const r = await comEspera(rede, ESPERA_REDE_MS);
+          if (r.ok && r.type === 'basic' && !r.redirected) {
+            event.waitUntil(caches.open(C_PAGINAS).then((c) => c.put(url.pathname + url.search, r.clone())));
+          }
+          return r;
+        } catch (e) {
+          const guardada = await paginaDeReserva(url);
+          if (guardada) {
+            // Rede lenta (não caída): se ela responder depois, guarda para a próxima.
+            event.waitUntil(
+              rede.then((r) => (r.ok && !r.redirected ? caches.open(C_PAGINAS).then((c) => c.put(url.pathname + url.search, r)) : null)).catch(() => {})
+            );
+            return guardada;
+          }
+          return rede;
+        }
+      })()
+    );
+    return;
+  }
+
+  // Arquivos com hash: cache primeiro.
+  if (caminho.startsWith('/_next/static/')) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(C_ESTATICO);
+        const achou = await cache.match(req);
+        if (achou) return achou;
+        const r = await fetch(req);
+        if (r.ok) {
+          event.waitUntil(cache.put(req, r.clone()).then(() => enxugarEstaticos(cache)));
+        }
+        return r;
+      })()
+    );
+    return;
+  }
+
+  // Imagens/ícones do próprio app: rede primeiro, cópia sem rede.
+  if (caminho.startsWith('/_next/image') || caminho.startsWith('/brand/') || /^\/(icon|apple-touch-icon)/.test(caminho)) {
+    event.respondWith(
+      (async () => {
+        const cache = await caches.open(C_ESTATICO);
+        try {
+          const r = await comEspera(fetch(req), ESPERA_REDE_MS);
+          if (r.ok) event.waitUntil(cache.put(req, r.clone()));
+          return r;
+        } catch (e) {
+          return (await cache.match(req)) || Response.error();
+        }
+      })()
+    );
+    return;
+  }
+
+  // Dados da OS: rede primeiro, cópia (só do técnico) sem rede.
+  if (caminho.startsWith('/api/') && apiGuardavel(caminho)) {
+    event.respondWith(
+      (async () => {
+        const rede = fetch(req);
+        const guardar = async (r) => {
+          if (caminho === '/api/auth/me') {
+            if (r.ok) await registrarUsuario(r);
+            return;
+          }
+          if (!r.ok) return;
+          const meta = await papelAtual();
+          if (!meta || meta.role !== 'tecnico') return;
+          const cache = await caches.open(C_API);
+          await cache.put(url.pathname + url.search, comMarca(r));
+        };
+        try {
+          const r = await comEspera(rede, ESPERA_REDE_MS + 1500);
+          event.waitUntil(guardar(r.clone()).catch(() => {}));
+          if (caminho === '/api/auth/me' && r.ok) {
+            // me guarda a própria cópia (só do técnico) depois de registrar o papel.
+            event.waitUntil(
+              (async () => {
+                await registrarUsuario(r.clone());
+                const meta = await papelAtual();
+                if (meta && meta.role === 'tecnico') {
+                  const cache = await caches.open(C_API);
+                  await cache.put(url.pathname, comMarca(r.clone()));
+                }
+              })().catch(() => {})
+            );
+          }
+          return r;
+        } catch (e) {
+          const cache = await caches.open(C_API);
+          const guardada = await cache.match(url.pathname + url.search);
+          if (guardada) {
+            // Rede lenta que responde depois: atualiza a cópia.
+            event.waitUntil(rede.then((r) => guardar(r.clone())).catch(() => {}));
+            return doCache(guardada);
+          }
+          return rede;
+        }
+      })()
+    );
+  }
+});
+
+// Mensagens da página: apagar dados guardados (logout) e guardar telas.
+self.addEventListener('message', (event) => {
+  const d = event.data || {};
+  if (d.tipo === 'limpar') {
+    event.waitUntil(
+      limparDados().then(() => {
+        if (event.ports && event.ports[0]) event.ports[0].postMessage({ ok: true });
+      })
+    );
+  } else if (d.tipo === 'aquecer' && Array.isArray(d.urls)) {
+    event.waitUntil(aquecerPaginas(d.urls.filter((u) => typeof u === 'string' && u.startsWith('/'))));
+  }
+});
 
 // Aviso de corretiva (dados.urgente): fica na tela até a pessoa tocar, vibra
 // forte e repete o alerta a cada nova notificação da mesma OS. O navegador NÃO
