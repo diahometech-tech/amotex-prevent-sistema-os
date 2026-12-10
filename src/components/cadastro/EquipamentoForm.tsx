@@ -116,9 +116,8 @@ export function EquipamentoForm({ inicial, onSubmit, onCancel, busy = false, onS
     const dados = montarDados();
     if (!dados || !onSalvarEOutro) return;
     if (await onSalvarEOutro(dados)) {
-      // Mantém a categoria (o parque costuma vir em sequência: várias bombas).
-      setTipoEscolhido('');
-      setTipoLivre('');
+      // Mantém categoria e tipo (o parque costuma vir em sequência: duas
+      // bombas de recalque); o resto o técnico preenche de novo.
       setIdentificacao('');
       setModelo('');
       setPotencia('');
