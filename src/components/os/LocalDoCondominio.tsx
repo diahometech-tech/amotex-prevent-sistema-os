@@ -8,6 +8,7 @@ import React from 'react';
 import { enderecoCompleto, linkMapa, linkWaze, telefonesDoLocal, type TelefoneLocal } from '@/lib/endereco';
 import type { Condominio, Contato, OS } from '@/lib/db';
 import { Icon } from '@/components/ui/Icon';
+import { ComoChegar } from '@/components/os/ComoChegar';
 
 const BASE =
   'inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors';
@@ -61,11 +62,15 @@ export function LocalDoCondominio({
   contatos,
   os,
   podeCadastrarEndereco,
+  podeEditarComoChegar = false,
+  onComoChegarSalvo,
 }: {
   condominio: Partial<Condominio> | null;
   contatos: Contato[];
   os: OS;
   podeCadastrarEndereco: boolean;
+  podeEditarComoChegar?: boolean;
+  onComoChegarSalvo?: (novo: string | undefined) => void;
 }) {
   const endereco = enderecoCompleto(condominio);
   const mapa = linkMapa(condominio);
@@ -80,6 +85,14 @@ export function LocalDoCondominio({
         <p className="text-[13px] text-amx-muted">
           Endereço não cadastrado{podeCadastrarEndereco ? ' — cadastre em Condomínios.' : '.'}
         </p>
+      )}
+      {os.condominio_id && (
+        <ComoChegar
+          condominioId={os.condominio_id}
+          texto={condominio?.como_chegar}
+          podeEditar={podeEditarComoChegar}
+          onSalvo={(novo) => onComoChegarSalvo?.(novo)}
+        />
       )}
       {(mapa || telefones.length > 0) && (
         <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">

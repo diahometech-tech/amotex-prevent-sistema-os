@@ -241,6 +241,9 @@ ALTER TABLE condominio ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_origem TEXT;
 ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_em TIMESTAMPTZ;
 
+-- Como chegar (texto livre, até 500): editado também pelo técnico.
+ALTER TABLE condominio ADD COLUMN IF NOT EXISTS como_chegar TEXT;
+
 -- Monitor de erros (30/11): erros do servidor e das telas, um registro por
 -- assinatura (origem + rota sem ids + mensagem sem números). Repetir o erro só
 -- soma `ocorrencias`; resolvido que volta a acontecer é reaberto (`aberto_em`

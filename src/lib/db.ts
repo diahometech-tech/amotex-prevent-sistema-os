@@ -63,6 +63,9 @@ export interface Condominio {
   lng?: number;
   localizacao_origem?: 'chegada' | 'manual';
   localizacao_em?: string;
+  // Como chegar (texto livre, até 500): "entrada pela rua de trás, portão cinza".
+  // O técnico também edita (só este campo).
+  como_chegar?: string;
 }
 
 export type IndiceReajuste = 'igpm' | 'ipca' | 'inpc' | 'fixo';
@@ -74,7 +77,7 @@ export const CONDOMINIO_CAMPOS_CADASTRO = [
   'responsavel_nome', 'responsavel_telefone', 'responsavel_email', 'emails_cobranca',
   'valor_mensal_centavos', 'dia_vencimento', 'contrato_inicio', 'reajuste_indice', 'reajuste_percentual_fixo',
   'preventivas_por_mes', 'ativo', 'desativado_em', 'observacoes',
-  'lat', 'lng', 'localizacao_origem', 'localizacao_em',
+  'lat', 'lng', 'localizacao_origem', 'localizacao_em', 'como_chegar',
 ] as const;
 
 // Cobrança mensal de um condomínio (uma por competência).

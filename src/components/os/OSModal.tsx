@@ -13,7 +13,7 @@ import { HistoricoPanel } from '@/components/os/HistoricoPanel';
 import type { PessoaHistorico } from '@/lib/os-historico';
 import { HistoricoCondominio } from '@/components/os/HistoricoCondominio';
 import { useAmxUser } from '@/components/layout/AppShell';
-import { avaliarAssumirOS, isEscritorio, podeAbrirOS, podeAgendarOS, podeApagarOS, podeCancelarOS, podeEditarContatoEmCampo, podeEditarEquipamento, podeMarcarACaminho, podeOperarCampo, podeVerLocalizacao, podeVerModulo } from '@/lib/roles';
+import { avaliarAssumirOS, isEscritorio, podeAbrirOS, podeAgendarOS, podeApagarOS, podeCancelarOS, podeEditarComoChegar, podeEditarContatoEmCampo, podeEditarEquipamento, podeMarcarACaminho, podeOperarCampo, podeVerLocalizacao, podeVerModulo } from '@/lib/roles';
 import { computeOsPrioridade, OS_STATUS_LABELS, OS_TIPO_LABELS } from '@/lib/os-priority';
 import { pendenciasFinalizacao } from '@/lib/os-finalizacao';
 import { formatarDataCurta } from '@/lib/os-agenda';
@@ -634,7 +634,14 @@ export function OSModal({
           <div className="p-5 flex flex-col gap-4">
             <OsSummary os={os} mostrarCanal={user?.role !== 'sindico'} />
 
-            <LocalDoCondominio condominio={condominio} contatos={contatos} os={os} podeCadastrarEndereco={user?.role === 'admin'} />
+            <LocalDoCondominio
+              condominio={condominio}
+              contatos={contatos}
+              os={os}
+              podeCadastrarEndereco={user?.role === 'admin'}
+              podeEditarComoChegar={podeEditarComoChegar(user?.role)}
+              onComoChegarSalvo={(novo) => setCondominio((c) => (c ? { ...c, como_chegar: novo } : c))}
+            />
 
             {podeEditarContatoEmCampo(user?.role) && (
               <ContatosDoCondominio

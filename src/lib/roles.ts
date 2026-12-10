@@ -212,6 +212,29 @@ export const CAMPOS_ENDERECO_CONDOMINIO = ['endereco', 'bairro', 'cidade', 'uf',
 export function podeEditarEnderecoCondominio(role?: UserRole): boolean {
   return isEscritorio(role);
 }
+// "Como chegar" (texto livre: entrada pela rua de trás, portão cinza...): quem
+// vai ao local pode corrigir o que o GPS erra — técnico, gestor e secretária.
+// O técnico só edita este campo (o PATCH descarta o resto).
+export const CAMPOS_COMO_CHEGAR = ['como_chegar'] as const;
+export function podeEditarComoChegar(role?: UserRole): boolean {
+  return isEscritorio(role) || role === 'tecnico';
+}
+// Campos que o PATCH de condomínio aceita por papel; null = todos (gestor);
+// lista vazia = nenhum (síndico etc.).
+export function camposEditaveisDoCondominio(role?: UserRole): readonly string[] | null {
+  if (podeEditarCondominio(role)) return null;
+  if (podeEditarEnderecoCondominio(role)) return [...CAMPOS_ENDERECO_CONDOMINIO, ...CAMPOS_COMO_CHEGAR];
+  if (podeEditarComoChegar(role)) return CAMPOS_COMO_CHEGAR;
+  return [];
+}
+// Corpo do PATCH já sem o que o papel não pode mexer (o servidor usa isto; um
+// técnico que mande "nome" ou "valor_mensal" tem esses campos ignorados).
+export function corpoPermitidoDoCondominio(role: UserRole | undefined, bruto: unknown): Record<string, unknown> {
+  const origem = (bruto && typeof bruto === 'object' ? bruto : {}) as Record<string, unknown>;
+  const permitidos = camposEditaveisDoCondominio(role);
+  if (permitidos === null) return origem;
+  return Object.fromEntries(permitidos.filter((k) => origem[k] !== undefined).map((k) => [k, origem[k]]));
+}
 export function podeEditarContato(role?: UserRole): boolean {
   return isEscritorio(role);
 }

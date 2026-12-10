@@ -400,6 +400,7 @@ async function runSchemaMigration(): Promise<void> {
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS lng DOUBLE PRECISION;
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_origem TEXT;
     ALTER TABLE condominio ADD COLUMN IF NOT EXISTS localizacao_em TIMESTAMPTZ;
+    ALTER TABLE condominio ADD COLUMN IF NOT EXISTS como_chegar TEXT;
     -- Monitor de erros (30/11): um registro por assinatura do erro; repetir só soma ocorrências.
     CREATE TABLE IF NOT EXISTS erro_sistema (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

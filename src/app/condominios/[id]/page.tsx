@@ -17,6 +17,9 @@ import { ContratoCondominio } from '@/components/financeiro/ContratoCondominio';
 import { AcessoSindico } from '@/components/cadastro/AcessoSindico';
 import { ReservatorioForm } from '@/components/cadastro/ReservatorioForm';
 import { ContatoForm } from '@/components/cadastro/ContatoForm';
+import { ComoChegar } from '@/components/os/ComoChegar';
+import { BotoesMapa } from '@/components/os/LocalDoCondominio';
+import { linkMapa, linkWaze } from '@/lib/endereco';
 import { EquipamentoForm, type EquipamentoFormData } from '@/components/cadastro/EquipamentoForm';
 import { CATEGORIAS_EQUIPAMENTO, nomeCategoria } from '@/lib/catalogo-equipamentos';
 import {
@@ -24,6 +27,7 @@ import {
   podeEditarEnderecoCondominio,
   podeEditarContato,
   podeEditarEquipamento,
+  podeEditarComoChegar,
   podeVerContrato,
   podeVerModulo,
   podeVerReservatorios,
@@ -505,6 +509,16 @@ function CondominioDetailContent() {
             </Link>
           )}
         </div>
+      </div>
+
+      <div className="mb-6 flex flex-col gap-3">
+        <ComoChegar
+          condominioId={condominio.id}
+          texto={condominio.como_chegar}
+          podeEditar={podeEditarComoChegar(user.role)}
+          onSalvo={(novo) => setCondominio((c) => (c ? { ...c, como_chegar: novo } : c))}
+        />
+        {user.role !== 'sindico' && <BotoesMapa google={linkMapa(condominio)} waze={linkWaze(condominio)} />}
       </div>
 
       {podeVerContrato(user.role) && (
