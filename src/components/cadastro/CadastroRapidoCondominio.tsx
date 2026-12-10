@@ -153,7 +153,7 @@ export function CadastroRapidoCondominio({
 
       <div className="grid grid-cols-3 gap-3">
         <div className="col-span-2"><Field label="Rua ou avenida" required>{input('endereco', { placeholder: 'Rua das Flores' })}</Field></div>
-        <Field label="Número" required>{input('numero', { placeholder: '123 ou s/n', inputMode: 'text' })}</Field>
+        <Field label="Número" required>{input('numero', { placeholder: '123', inputMode: 'text' })}</Field>
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <Field label="Bairro" required>{input('bairro')}</Field>
