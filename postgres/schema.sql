@@ -227,6 +227,25 @@ CREATE TABLE IF NOT EXISTS plantao_escala (
 );
 CREATE INDEX IF NOT EXISTS idx_plantao_escala_periodo ON plantao_escala(inicio, fim);
 
+-- Rota flexível (dez/2026): ponto de saída "de casa" do técnico e, por técnico e
+-- dia, de onde a rota parte e a ordem manual das paradas (ids de condomínio).
+-- Sem linha em rota_dia = parte da base e a ordem é por proximidade.
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_rotulo TEXT;
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_lat DOUBLE PRECISION;
+ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_lng DOUBLE PRECISION;
+CREATE TABLE IF NOT EXISTS rota_dia (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tecnico_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
+  data DATE NOT NULL,
+  partida_tipo TEXT NOT NULL DEFAULT 'base' CHECK (partida_tipo IN ('base','casa','condominio')),
+  partida_condominio_id UUID REFERENCES condominio(id) ON DELETE SET NULL,
+  ordem_manual TEXT[],
+  atualizado_por TEXT NOT NULL,
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_rota_dia_tecnico_data ON rota_dia(tecnico_id, data);
+CREATE INDEX IF NOT EXISTS idx_rota_dia_data ON rota_dia(data);
+
 -- Acompanhamento da rota do técnico (24/11): posição enviada pelo celular no
 -- trecho "a caminho" (hoje pelo navegador; o app Android usará o mesmo
 -- endpoint). Só a última é exibida; as com mais de 7 dias são apagadas ao

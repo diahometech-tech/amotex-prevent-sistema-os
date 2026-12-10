@@ -22,7 +22,7 @@ export interface PontoRota {
   nome?: string;
 }
 
-interface Coordenada {
+export interface Coordenada {
   lat: number;
   lng: number;
 }
@@ -198,8 +198,15 @@ export function avaliarRotasPorTecnicoDia(visitas: readonly VisitaDoDia[]): { te
 export interface TecnicoRegiao {
   id: string;
   nome?: string;
-  /** Regiões de atuação. Vazio = atende qualquer região. */
+  /**
+   * Regiões de atuação. Vazio = atende qualquer região. É só preferência: a
+   * sugestão prefere quem atende a região, mas o gestor troca à vontade.
+   */
   regioes: readonly string[];
+  /** Ponto de saída padrão (casa cadastrada). Só desempata; nunca decide sozinho. */
+  partida?: Coordenada | null;
+  /** Ponto de saída em dias específicos (escolha do gestor em Rotas), por data. Vale mais que `partida`; null = sai da base (não desempata). */
+  partidaPorDia?: Readonly<Record<string, Coordenada | null | undefined>>;
 }
 
 export interface ItemParaDistribuir extends PontoRota {
@@ -229,6 +236,20 @@ export interface ResultadoSugestao {
   semTecnicoDaRegiao: number;
 }
 
+/** Distância (km) que ainda conta no desempate; acima disso é tudo "longe". */
+const TETO_DESEMPATE_KM = 100;
+
+/**
+ * Custo de DESEMPATE pela distância do ponto de saída do técnico até o
+ * condomínio. É propositalmente minúsculo (no máximo 0,1, bem abaixo de qualquer
+ * outro critério: região, meta, carga, mistura, dia): só decide entre opções que
+ * já estavam empatadas. Sem ponto de saída ou sem localização do condomínio = 0.
+ */
+export function custoDesempatePartida(partida: Coordenada | null | undefined, item: PontoRota): number {
+  if (!partida || !temCoordenada(partida) || !temCoordenada(item)) return 0;
+  return (Math.min(distanciaKm(partida, item), TETO_DESEMPATE_KM) / TETO_DESEMPATE_KM) * 0.1;
+}
+
 function diasEntre(a: string, b: string): number {
   const t = (s: string) => {
     const [y, m, d] = s.split('-').map(Number);
@@ -248,7 +269,9 @@ function diasEntre(a: string, b: string): number {
  *  - respeita a meta de visitas por técnico/dia (acima dela só se não couber em lugar nenhum);
  *  - prefere juntar com o que já está no dia (mesma região, mais perto);
  *  - mantém o dia de hoje da OS; se está cheio, o dia útil mais perto;
- *  - equilibra a carga entre os técnicos.
+ *  - equilibra a carga entre os técnicos;
+ *  - por último, e só para desempatar, prefere quem sai mais perto (casa ou ponto do dia).
+ * As regiões de atuação são preferência, não regra fixa: o gestor troca à vontade.
  * `dias` são os dias úteis do período (em ordem). `fixas` são as visitas que já
  * estão marcadas e não entram na redistribuição (ocupam vaga e região do dia).
  * Determinística: mesma entrada, mesma resposta.
@@ -322,6 +345,8 @@ export function sugerirPorRegiao({
         custo += desejado ? diasEntre(d, desejado) * 15 : dias.indexOf(d) * 0.5;
         // Estabilidade: não troca de técnico à toa.
         if (item.tecnico_atual === t.id) custo -= 20;
+        // Desempate: quem sai mais perto do condomínio (casa cadastrada ou ponto do dia).
+        custo += custoDesempatePartida(t.partidaPorDia && d in t.partidaPorDia ? t.partidaPorDia[d] : t.partida, item);
 
         if (!melhor || custo < melhor.custo - 1e-9) melhor = { t, d, custo, cheio, atende };
       }

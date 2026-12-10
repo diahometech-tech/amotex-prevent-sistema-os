@@ -195,6 +195,19 @@ export function podeGerirPlantao(role?: UserRole): boolean {
   return isEscritorio(role);
 }
 
+// Rota flexível: escolher de onde a rota de um técnico parte em cada dia, gerar
+// de novo e ajustar a ordem das paradas. Quem já gere rotas e plantão.
+export function podeGerirRotaDoDia(role?: UserRole): boolean {
+  return isEscritorio(role);
+}
+
+// Ponto de saída "de casa": o técnico grava o próprio (GPS do celular). O
+// escritório só aponta "igual ao condomínio X" ou limpa, nunca grava GPS por
+// outra pessoa. Ver src/lib/rota-dia-servico.ts.
+export function podeDefinirPontoDeSaida(role: UserRole | undefined, alvoId: string, sessaoId: string): boolean {
+  return isEscritorio(role) || (role === 'tecnico' && alvoId === sessaoId);
+}
+
 // Definir em que regiões cada técnico atua (usado por "Sugerir por região").
 // O gestor edita em Usuários; a secretária também pode, pois monta as rotas.
 export function podeDefinirRegioesAtuacao(role?: UserRole): boolean {

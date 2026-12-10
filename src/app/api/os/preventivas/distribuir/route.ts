@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSessionFromRequest } from '@/lib/auth';
 import { podePlanejarPreventivas } from '@/lib/roles';
+import { normalizarRegioesAtuacao } from '@/lib/regioes';
 import { aplicarDistribuicao, calcularDistribuicao, escopoValido, type PropostaConfirmada } from '@/lib/distribuir-rotas';
 
 // POST /api/os/preventivas/distribuir — "Sugerir por região". Gestor e secretária.
@@ -34,7 +35,16 @@ export async function POST(request: NextRequest) {
       const r = await aplicarDistribuicao(session.name, escopo, propostas);
       return NextResponse.json({ success: true, ...r });
     }
-    return NextResponse.json(await calcularDistribuicao(escopo));
+    // Regiões ajustadas só para esta sugestão (id do técnico → regiões); não gravam nada.
+    const temporarias: Record<string, string[]> = {};
+    if (body?.regioesTemporarias && typeof body.regioesTemporarias === 'object' && !Array.isArray(body.regioesTemporarias)) {
+      for (const [id, regioes] of Object.entries(body.regioesTemporarias as Record<string, unknown>)) {
+        const ok = normalizarRegioesAtuacao(regioes);
+        if (ok === undefined) return NextResponse.json({ error: 'Região inválida.' }, { status: 400 });
+        temporarias[id] = ok;
+      }
+    }
+    return NextResponse.json(await calcularDistribuicao(escopo, undefined, temporarias));
   } catch (e) {
     console.error('Erro ao distribuir rotas por região:', e);
     return NextResponse.json({ error: 'Erro interno.' }, { status: 500 });

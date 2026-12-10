@@ -248,6 +248,12 @@ export interface User {
   // atende qualquer região. Usado por "Sugerir por região" e pelo planejamento
   // mensal (src/lib/rotas-regiao.ts) para não misturar zonas distantes no dia.
   regioes_atuacao?: string[];
+  // Só técnico: ponto de saída "de casa" (rota flexível). Gravado pelo próprio
+  // técnico (GPS do celular) ou copiado de um condomínio. O rótulo é só o
+  // bairro/apelido que aparece na tela; a coordenada nunca é mostrada crua.
+  partida_rotulo?: string | null;
+  partida_lat?: number | null;
+  partida_lng?: number | null;
   senha_hash: string;
   ativo: boolean;
   criado_em: string;
@@ -355,6 +361,21 @@ export interface OsPosicao {
   lng: number;
   precisao_m?: number;
   registrado_em: string;
+}
+
+// Rota de um técnico em um dia (rota flexível): de onde ela parte e, se o gestor
+// ajustou à mão, a ordem das paradas (ids de condomínio). Sem registro = parte
+// da base e a ordem é a calculada por proximidade. Ver src/lib/rota-dia.ts.
+export interface RotaDia {
+  id: string;
+  tecnico_id: string;
+  data: string; // YYYY-MM-DD
+  partida_tipo: 'base' | 'casa' | 'condominio';
+  partida_condominio_id?: string | null;
+  /** Ordem manual salva (ids de condomínio); null = ordem calculada. */
+  ordem_manual?: string[] | null;
+  atualizado_por: string;
+  atualizado_em: string;
 }
 
 // Erro do Sistema, visto pelo gestor em /admin/erros (servidor e tela do
@@ -550,6 +571,12 @@ export interface DbBackend {
   getNovidadesLidas(userId: string): Promise<string[]>;
   marcarNovidadeLida(userId: string, novidadeId: string): Promise<void>;
 
+  // Rota do técnico por dia (ponto de partida e ordem manual)
+  /** Rotas gravadas de `de` até `ate` (inclusive), de todos os técnicos. */
+  getRotasDia(de: string, ate: string): Promise<RotaDia[]>;
+  /** Cria ou troca a rota do técnico naquele dia (um registro por técnico+data). */
+  upsertRotaDia(r: RotaDia): Promise<RotaDia>;
+
   // Posição do técnico a caminho (rastreio)
   insertOsPosicao(p: OsPosicao): Promise<void>;
   /** Posição mais recente de cada OS pedida (no máximo uma por OS). */
@@ -630,6 +657,7 @@ function emptyDB() {
     push_inscricoes: [] as PushInscricao[],
     novidades_lidas: [] as NovidadeLida[],
     os_posicoes: [] as OsPosicao[],
+    rotas_dia: [] as RotaDia[],
     erros_sistema: [] as ErroSistema[],
   };
 }
@@ -846,6 +874,7 @@ const jsonBackend: DbBackend = {
     db.users = db.users.filter((u) => u.id !== id);
     db.plantao_escala = db.plantao_escala.filter((p) => p.usuario_id !== id);
     db.push_inscricoes = db.push_inscricoes.filter((p) => p.usuario_id !== id);
+    db.rotas_dia = db.rotas_dia.filter((r) => r.tecnico_id !== id);
     const removed = db.users.length < before;
     if (removed) writeLocalDB(db);
     return removed;
@@ -1102,6 +1131,19 @@ const jsonBackend: DbBackend = {
     if (!p) return;
     p.ultimo_uso_em = new Date().toISOString();
     writeLocalDB(db);
+  },
+
+  async getRotasDia(de, ate) {
+    return readLocalDB().rotas_dia.filter((r) => r.data >= de && r.data <= ate);
+  },
+  async upsertRotaDia(r) {
+    const db = readLocalDB();
+    const i = db.rotas_dia.findIndex((x) => x.tecnico_id === r.tecnico_id && x.data === r.data);
+    const nova = i === -1 ? r : { ...r, id: db.rotas_dia[i].id };
+    if (i === -1) db.rotas_dia.push(nova);
+    else db.rotas_dia[i] = nova;
+    writeLocalDB(db);
+    return nova;
   },
 
   async insertOsPosicao(p) {
@@ -1388,6 +1430,12 @@ export class Database {
   static updatePlantaoEscala(id: string, updates: Partial<PlantaoEscala>) { return backend().updatePlantaoEscala(id, updates); }
   static deletePlantaoEscala(id: string) { return backend().deletePlantaoEscala(id); }
   static deleteUser(id: string) { return backend().deleteUser(id); }
+
+  // ----- Rota do técnico por dia -----
+  static getRotasDia(de: string, ate: string) { return backend().getRotasDia(de, ate); }
+  static async salvarRotaDia(data: Omit<RotaDia, 'id' | 'atualizado_em'>): Promise<RotaDia> {
+    return backend().upsertRotaDia({ ...data, id: randomUUID(), atualizado_em: new Date().toISOString() });
+  }
 
   static async getUsersByRole(papel: UserRole): Promise<User[]> {
     const users = await backend().getUsers();

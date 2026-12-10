@@ -37,6 +37,8 @@ export function SugerirPorRegiao({ onClose, onAplicado }: { onClose: () => void;
   const [error, setError] = useState('');
   const [feito, setFeito] = useState<string | null>(null);
   const [salvandoRegioes, setSalvandoRegioes] = useState<string | null>(null);
+  // Regiões ajustadas só para esta sugestão (id do técnico → regiões); só vão ao cálculo, nada grava.
+  const [regioesLocais, setRegioesLocais] = useState<Record<string, string[]>>({});
   const [avisoRegioes, setAvisoRegioes] = useState('');
 
   const periodo = (a: string, b: string) => {
@@ -45,7 +47,7 @@ export function SugerirPorRegiao({ onClose, onAplicado }: { onClose: () => void;
     setResultado(null);
   };
 
-  const corpo = { de, ate, incluirAtribuidas };
+  const corpo = { de, ate, incluirAtribuidas, regioesTemporarias: regioesLocais };
 
   const verSugestao = async () => {
     setBusy(true);
@@ -121,12 +123,11 @@ export function SugerirPorRegiao({ onClose, onAplicado }: { onClose: () => void;
     }
   };
 
+  // Salva no cadastro do técnico as regiões que estão na tela (as mesmas de "Só para esta sugestão").
   const salvarRegioes = async (id: string, regioes: string[]) => {
     if (!resultado) return;
     setSalvandoRegioes(id);
     setAvisoRegioes('');
-    const anterior = resultado.tecnicos;
-    setResultado({ ...resultado, tecnicos: resultado.tecnicos.map((t) => (t.id === id ? { ...t, regioes } : t)) });
     try {
       const res = await fetch(`/api/users/${id}`, {
         method: 'PATCH',
@@ -135,17 +136,26 @@ export function SugerirPorRegiao({ onClose, onAplicado }: { onClose: () => void;
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        setResultado((r) => (r ? { ...r, tecnicos: anterior } : r));
         setAvisoRegioes(data.error || 'Não foi possível salvar as regiões.');
       } else {
-        setAvisoRegioes('Regiões salvas. Toque em "Ver sugestão" para refazer a proposta com elas.');
+        setResultado((r) => (r ? { ...r, tecnicos: r.tecnicos.map((t) => (t.id === id ? { ...t, regioes, regioesCadastro: regioes } : t)) } : r));
+        setRegioesLocais((l) => {
+          const { [id]: _salvo, ...resto } = l;
+          return resto;
+        });
+        setAvisoRegioes('Regiões salvas no cadastro.');
       }
     } catch {
-      setResultado((r) => (r ? { ...r, tecnicos: anterior } : r));
       setAvisoRegioes('Erro de conexão ao salvar as regiões.');
     } finally {
       setSalvandoRegioes(null);
     }
+  };
+
+  // Ajuste "só para esta sugestão": não grava; vale quando tocar em Ver sugestão de novo.
+  const ajustarRegioes = (id: string, regioes: string[]) => {
+    setRegioesLocais((l) => ({ ...l, [id]: regioes }));
+    setAvisoRegioes('Ajuste só para esta sugestão (não grava no cadastro). Toque em "Ver sugestão" para refazer a proposta.');
   };
 
   const semRegioesCadastradas = !!resultado && resultado.tecnicos.every((t) => t.regioes.length === 0);
@@ -154,7 +164,7 @@ export function SugerirPorRegiao({ onClose, onAplicado }: { onClose: () => void;
     <>
       <ModalHeader
         title="Sugerir por região"
-        subtitle="Cada condomínio vai para o técnico que atende a região, sem misturar zonas distantes no mesmo dia"
+        subtitle="Sugestão opcional: prefere o técnico que atende a região, sem misturar zonas distantes no mesmo dia. Você pode trocar tudo"
         onClose={onClose}
       />
       <div className="p-5 flex flex-col gap-4">
@@ -312,17 +322,31 @@ export function SugerirPorRegiao({ onClose, onAplicado }: { onClose: () => void;
                 <details className="rounded-lg border border-amx-line bg-amx-panel-2/60 px-3 py-2" open={semRegioesCadastradas}>
                   <summary className="cursor-pointer text-xs font-semibold text-white min-h-8 flex items-center">Regiões de cada técnico</summary>
                   <div className="flex flex-col gap-3 mt-2">
-                    {resultado.tecnicos.map((t) => (
-                      <Field key={t.id} label={t.nome}>
-                        <SeletorRegioes
-                          idPrefix={`sugerir-${t.id}`}
-                          value={t.regioes}
-                          disabled={salvandoRegioes === t.id}
-                          onChange={(r) => salvarRegioes(t.id, r)}
-                        />
-                      </Field>
-                    ))}
-                    <p className="text-[11px] text-amx-muted">Sem nenhuma marcada, o técnico atende qualquer região.</p>
+                    {resultado.tecnicos.map((t) => {
+                      const efetivas = regioesLocais[t.id] ?? t.regioes;
+                      const diferente = efetivas.join('|') !== t.regioesCadastro.join('|');
+                      return (
+                        <Field key={t.id} label={t.nome}>
+                          <SeletorRegioes
+                            idPrefix={`sugerir-${t.id}`}
+                            value={efetivas}
+                            disabled={salvandoRegioes === t.id}
+                            onChange={(r) => ajustarRegioes(t.id, r)}
+                          />
+                          {diferente && (
+                            <div className="flex flex-wrap items-center gap-2 mt-1">
+                              <span className="text-[11px] text-amx-muted">Só para esta sugestão.</span>
+                              <Button type="button" size="sm" variant="secondary" className="min-h-9" disabled={salvandoRegioes === t.id} onClick={() => salvarRegioes(t.id, efetivas)}>
+                                Salvar no cadastro
+                              </Button>
+                            </div>
+                          )}
+                        </Field>
+                      );
+                    })}
+                    <p className="text-[11px] text-amx-muted">
+                      As regiões são só uma preferência: o sistema prefere quem atende a região, mas você troca o técnico de qualquer visita. Sem nenhuma marcada, o técnico atende qualquer região.
+                    </p>
                     {avisoRegioes && <p className="text-xs font-semibold text-amx-blue-light">{avisoRegioes}</p>}
                   </div>
                 </details>

@@ -6,7 +6,7 @@ type Pool = InstanceType<typeof import('pg').Pool>;
 import type {
   DbBackend, Condominio, Reservatorio, Contato, Equipamento, User, EventoAlerta,
   Alerta, Playbook, Escalonamento, OS, OsPosicao, ErroSistema, ChecklistItem, Foto, AuditLog, SessionLog,
-  Cobranca, AjusteValor, Reajuste, PlantaoEscala, PushInscricao,
+  Cobranca, AjusteValor, Reajuste, PlantaoEscala, PushInscricao, RotaDia,
 } from './db';
 import { defaultUsers, CONDOMINIO_CAMPOS_CADASTRO } from './db';
 
@@ -397,6 +397,23 @@ async function runSchemaMigration(): Promise<void> {
     );
     CREATE INDEX IF NOT EXISTS idx_os_posicao_os ON os_posicao(os_id, registrado_em DESC);
     CREATE INDEX IF NOT EXISTS idx_os_posicao_registrado ON os_posicao(registrado_em);
+    -- Rota flexível (dez/2026): de onde a rota do técnico parte em cada dia e a
+    -- ordem manual das paradas. Sem linha = parte da base, ordem por proximidade.
+    ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_rotulo TEXT;
+    ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_lat DOUBLE PRECISION;
+    ALTER TABLE usuario ADD COLUMN IF NOT EXISTS partida_lng DOUBLE PRECISION;
+    CREATE TABLE IF NOT EXISTS rota_dia (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      tecnico_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
+      data DATE NOT NULL,
+      partida_tipo TEXT NOT NULL DEFAULT 'base' CHECK (partida_tipo IN ('base','casa','condominio')),
+      partida_condominio_id UUID REFERENCES condominio(id) ON DELETE SET NULL,
+      ordem_manual TEXT[],
+      atualizado_por TEXT NOT NULL,
+      atualizado_em TIMESTAMPTZ NOT NULL DEFAULT now()
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_rota_dia_tecnico_data ON rota_dia(tecnico_id, data);
+    CREATE INDEX IF NOT EXISTS idx_rota_dia_data ON rota_dia(data);
     -- Novidades do sistema (25/11): quem já leu cada aviso. O conteúdo fica no código.
     CREATE TABLE IF NOT EXISTS novidade_lida (
       user_id UUID NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
@@ -654,7 +671,7 @@ export const pgBackend: DbBackend = {
     );
   },
   async updateUser(id, updates) {
-    const allowed = ['nome', 'login', 'papel', 'condominio_id', 'senha_hash', 'ativo', 'especialidade', 'telegram_chat_id', 'de_plantao', 'regioes_atuacao'];
+    const allowed = ['nome', 'login', 'papel', 'condominio_id', 'senha_hash', 'ativo', 'especialidade', 'telegram_chat_id', 'de_plantao', 'regioes_atuacao', 'partida_rotulo', 'partida_lat', 'partida_lng'];
     const { sets, vals } = buildSet(allowed, updates);
     if (sets.length === 0) return this.getUserById(id);
     vals.push(id);
@@ -963,6 +980,24 @@ export const pgBackend: DbBackend = {
     await q('UPDATE push_inscricao SET ultimo_uso_em = now() WHERE id = $1', [id]);
   },
 
+  // ----- Rota do técnico por dia -----
+  async getRotasDia(de, ate) {
+    const { rows } = await q('SELECT * FROM rota_dia WHERE data >= $1 AND data <= $2 ORDER BY data, tecnico_id', [de, ate]);
+    return rows.map(rotaDiaDaLinha);
+  },
+  async upsertRotaDia(r) {
+    const { rows } = await q(
+      `INSERT INTO rota_dia (id, tecnico_id, data, partida_tipo, partida_condominio_id, ordem_manual, atualizado_por, atualizado_em)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT (tecnico_id, data) DO UPDATE SET
+         partida_tipo = EXCLUDED.partida_tipo, partida_condominio_id = EXCLUDED.partida_condominio_id,
+         ordem_manual = EXCLUDED.ordem_manual, atualizado_por = EXCLUDED.atualizado_por, atualizado_em = EXCLUDED.atualizado_em
+       RETURNING *`,
+      [r.id, r.tecnico_id, r.data, r.partida_tipo, r.partida_condominio_id ?? null, r.ordem_manual ?? null, r.atualizado_por, r.atualizado_em]
+    );
+    return rotaDiaDaLinha(rows[0]);
+  },
+
   // ----- Posição do técnico a caminho -----
   async insertOsPosicao(p) {
     await q(
@@ -1082,6 +1117,18 @@ function erroDaLinha(r: Record<string, unknown>): ErroSistema {
     primeira_em: iso(r.primeira_em), ultima_em: iso(r.ultima_em), aberto_em: iso(r.aberto_em),
     resolvido_em: r.resolvido_em == null ? null : iso(r.resolvido_em),
     resolvido_por: txt(r.resolvido_por) ?? null,
+  };
+}
+
+function rotaDiaDaLinha(r: Record<string, unknown>): RotaDia {
+  return {
+    id: String(r.id), tecnico_id: String(r.tecnico_id),
+    data: r.data instanceof Date ? r.data.toISOString().slice(0, 10) : String(r.data).slice(0, 10),
+    partida_tipo: r.partida_tipo as RotaDia['partida_tipo'],
+    partida_condominio_id: r.partida_condominio_id == null ? null : String(r.partida_condominio_id),
+    ordem_manual: Array.isArray(r.ordem_manual) ? (r.ordem_manual as unknown[]).map(String) : null,
+    atualizado_por: String(r.atualizado_por),
+    atualizado_em: r.atualizado_em instanceof Date ? r.atualizado_em.toISOString() : String(r.atualizado_em),
   };
 }
 

@@ -10,6 +10,7 @@ import { podeVerModulo, moduloDaRota, telaInicial, type Modulo } from '@/lib/rol
 import { Spinner } from '@/components/ui/EmptyState';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { TrocarSenhaModal } from './TrocarSenhaModal';
+import { MeuPontoDeSaidaModal } from './MeuPontoDeSaidaModal';
 import { FilaEnvioAviso } from './FilaEnvioAviso';
 import { limparDadosOffline, registrarServiceWorker } from '@/lib/offline-cache';
 import { listarFila } from '@/lib/fila-envio';
@@ -132,6 +133,7 @@ function MenuConteudo({
   compacto,
   app,
   onTrocarSenha,
+  onPontoDeSaida,
   onSair,
 }: {
   user: AmxUser;
@@ -139,6 +141,8 @@ function MenuConteudo({
   compacto: boolean;
   app: AppCelular;
   onTrocarSenha: () => void;
+  /** Só técnico: abre "Meu ponto de saída". */
+  onPontoDeSaida?: () => void;
   onSair: () => void;
 }) {
   const grupos = GRUPOS.map((g) => ({
@@ -195,6 +199,18 @@ function MenuConteudo({
           </div>
         )}
         <AppCelularMenu app={app} compacto={compacto} mostrarAvisos botaoClasse={botaoRodape} />
+        {onPontoDeSaida && (
+          <button
+            type="button"
+            onClick={onPontoDeSaida}
+            title={compacto ? 'Meu ponto de saída' : undefined}
+            aria-label={compacto ? 'Meu ponto de saída' : undefined}
+            className={botaoRodape}
+          >
+            <Icon name="mapa" size={20} className="shrink-0" />
+            {!compacto && 'Meu ponto de saída'}
+          </button>
+        )}
         <button
           type="button"
           onClick={onTrocarSenha}
@@ -280,6 +296,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, []);
 
   const [trocarSenha, setTrocarSenha] = useState(false);
+  const [pontoDeSaida, setPontoDeSaida] = useState(false);
 
   // Barra lateral (desktop): aberta por padrão; a preferência de recolher
   // fica no navegador. Sem storage (aba privada etc.) segue aberta.
@@ -470,6 +487,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             compacto={recolhido}
             app={app}
             onTrocarSenha={() => setTrocarSenha(true)}
+            onPontoDeSaida={user.role === 'tecnico' ? () => setPontoDeSaida(true) : undefined}
             onSair={handleLogout}
           />
           <button
@@ -525,6 +543,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   setGaveta(false);
                   setTrocarSenha(true);
                 }}
+                onPontoDeSaida={
+                  user.role === 'tecnico'
+                    ? () => {
+                        devolverFoco.current = false;
+                        setGaveta(false);
+                        setPontoDeSaida(true);
+                      }
+                    : undefined
+                }
                 onSair={handleLogout}
               />
             </div>
@@ -538,6 +565,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       <AlertaCorretiva />
       <TrocarSenhaModal open={trocarSenha} onClose={() => setTrocarSenha(false)} nome={user.name} />
+      {user.role === 'tecnico' && <MeuPontoDeSaidaModal open={pontoDeSaida} onClose={() => setPontoDeSaida(false)} userId={user.id} />}
       </AppCelularContext.Provider>
     </UserContext.Provider>
   );
