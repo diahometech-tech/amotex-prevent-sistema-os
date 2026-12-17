@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
 import { AvisoRevisaoCondominio } from '@/components/cadastro/AvisoRevisaoCondominio';
+import { AvisoCadastroIncompleto } from '@/components/cadastro/AvisoCadastroIncompleto';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
@@ -513,6 +514,19 @@ function CondominioDetailContent() {
       </div>
 
       <AvisoRevisaoCondominio condominio={condominio} role={user.role} onRevisado={(c) => setCondominio((atual) => (atual ? { ...atual, ...c } : c))} />
+      <AvisoCadastroIncompleto
+        condominio={condominio}
+        role={user.role}
+        onCompletar={
+          podeEditarCondominio(user.role)
+            ? () => {
+                setEditingType('condominio');
+                setEditingItem(null);
+                setSubmitError(null);
+              }
+            : undefined
+        }
+      />
 
       <div className="mb-6 flex flex-col gap-3">
         <ComoChegar

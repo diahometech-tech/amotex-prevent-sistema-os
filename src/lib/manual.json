@@ -145,6 +145,7 @@
             "Equipamentos: na aba Equipamentos, o botão Salvar e cadastrar outro mantém o formulário aberto com a mesma categoria e tipo, para cadastrar várias bombas iguais em sequência.",
             "Condomínio novo cadastrado pelo técnico no local aparece com o selo Novo — revisar e você recebe um aviso. Use o filtro Para revisar na lista.",
             "Abra, confira endereço e localização, complete CNPJ, contrato e contatos e toque em Revisado. Enquanto estiver pendente, ele não entra na carteira, nas cobranças nem no planejamento de preventivas, mas o técnico já pode abrir OS nele.",
+            "Condomínio ativo com algum dado faltando (endereço, bairro, região, mapa, responsável, CNPJ, valor, início do contrato ou e-mail de cobrança) tem o selo Faltam dados. O Início mostra quantos são; toque no aviso ou use o filtro Faltam dados na lista. Na página do condomínio aparece o que falta e o botão Completar cadastro.",
             "Se o técnico criou um duplicado, apague o cadastro novo pelo botão de apagar e use o que já existia."
           ]
         },
@@ -406,7 +407,8 @@
             "Cadastrar, editar, apagar condomínio e criar acesso de síndico também são com o gestor.",
             "Na página do condomínio e no bloco Local da OS, o quadro Como chegar traz a dica de acesso (por onde entrar, qual portão). Você e os técnicos podem tocar em Editar para escrever ou corrigir. É o único campo do cadastro que o técnico altera.",
             "Condomínio cadastrado pelo técnico no local tem o selo Novo — revisar e chega um aviso no celular. Use o filtro Para revisar.",
-            "Abra e confira nome, endereço e localização (você edita Endereço e mapa). Quando estiver certo, toque em Revisado. CNPJ e contrato o gestor completa."
+            "Abra e confira nome, endereço e localização (você edita Endereço e mapa). Quando estiver certo, toque em Revisado. CNPJ e contrato o gestor completa.",
+            "O selo Faltam dados e o aviso no Início mostram condomínio com cadastro incompleto. Abra e complete o que for de endereço e mapa; o resto (CNPJ, contrato) o gestor completa."
           ]
         },
         {
