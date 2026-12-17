@@ -3,7 +3,8 @@ import type { Condominio } from './db';
 // Dados que o escritório precisa ter de cada condomínio ativo (17/12).
 // Operação: sem endereço/região/mapa a rota e a chegada do técnico ficam
 // erradas; sem responsável ninguém sabe com quem falar. Contrato: sem estes,
-// a cobrança mensal não sai certa. Condomínio desativado não entra.
+// a cobrança mensal não sai certa. Dia de vencimento fica de fora: sem ele vale
+// o padrão (dia 10). Condomínio desativado não entra.
 type CampoCadastro = {
   rotulo: string;
   grupo: 'operacao' | 'contrato';
@@ -21,7 +22,6 @@ const CAMPOS: CampoCadastro[] = [
   { rotulo: 'Telefone do responsável', grupo: 'operacao', falta: (c) => vazio(c.responsavel_telefone) },
   { rotulo: 'CNPJ', grupo: 'contrato', falta: (c) => vazio(c.cnpj) },
   { rotulo: 'Valor mensal', grupo: 'contrato', falta: (c) => vazio(c.valor_mensal_centavos) || Number(c.valor_mensal_centavos) <= 0 },
-  { rotulo: 'Dia de vencimento', grupo: 'contrato', falta: (c) => vazio(c.dia_vencimento) },
   { rotulo: 'Início do contrato', grupo: 'contrato', falta: (c) => vazio(c.contrato_inicio) },
   { rotulo: 'E-mail de cobrança', grupo: 'contrato', falta: (c) => vazio(c.emails_cobranca) },
 ];

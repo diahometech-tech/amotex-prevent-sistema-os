@@ -19,6 +19,9 @@ describe('cadastro incompleto', () => {
     const c = { ...completo, cnpj: '  ', valor_mensal_centavos: 0, lat: undefined };
     expect(camposFaltando(c)).toEqual(['Localização no mapa', 'CNPJ', 'Valor mensal']);
   });
+  it('sem dia de vencimento vale o padrão e não gera alerta', () => {
+    expect(camposFaltando({ ...completo, dia_vencimento: undefined })).toEqual([]);
+  });
   it('condomínio desativado não entra no alerta', () => {
     expect(camposFaltando({ ...completo, ativo: false, cnpj: undefined })).toEqual([]);
   });
