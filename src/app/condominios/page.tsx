@@ -18,6 +18,7 @@ import { usePaginacao } from '@/lib/usePaginacao';
 import { CampoBusca } from '@/components/ui/CampoBusca';
 import { filtrarCondominios } from '@/lib/busca-texto';
 import type { Condominio } from '@/lib/db';
+import { cadastroIncompleto } from '@/lib/cadastro-incompleto';
 
 interface CondominiosResponse {
   condominios?: Condominio[];
@@ -49,14 +50,25 @@ function CondominiosContent() {
   // Cadastro rápido do técnico (10/12) e filtro "Para revisar" do escritório.
   const [showRapido, setShowRapido] = useState(false);
   const [cadastradoAviso, setCadastradoAviso] = useState('');
-  const [soRevisar, setSoRevisar] = useState(false);
+  // 'incompletos' (17/12): condomínio ativo com algum dado faltando (src/lib/cadastro-incompleto.ts).
+  // Link do aviso do Início abre já filtrado: /condominios?filtro=incompletos
+  const [filtro, setFiltro] = useState<'todos' | 'revisar' | 'incompletos'>(() => {
+    const f = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('filtro');
+    return f === 'incompletos' || f === 'revisar' ? f : 'todos';
+  });
   const totalRevisar = useMemo(() => condominios.filter((c) => c.pendente_revisao).length, [condominios]);
+  const totalIncompletos = useMemo(() => condominios.filter(cadastroIncompleto).length, [condominios]);
   // Filtra antes de paginar; a página volta para 1 quando o termo muda.
-  const filtrados = useMemo(
-    () => filtrarCondominios(soRevisar ? condominios.filter((c) => c.pendente_revisao) : condominios, busca),
-    [condominios, busca, soRevisar]
-  );
-  const paginacao = usePaginacao(filtrados, { chave: 'condominios', redefinirQuando: `${busca}|${soRevisar}` });
+  const filtrados = useMemo(() => {
+    const base =
+      filtro === 'revisar'
+        ? condominios.filter((c) => c.pendente_revisao)
+        : filtro === 'incompletos'
+          ? condominios.filter(cadastroIncompleto)
+          : condominios;
+    return filtrarCondominios(base, busca);
+  }, [condominios, busca, filtro]);
+  const paginacao = usePaginacao(filtrados, { chave: 'condominios', redefinirQuando: `${busca}|${filtro}` });
 
   useEffect(() => {
     const loadCondominios = async () => {
@@ -194,16 +206,29 @@ function CondominiosContent() {
             placeholder="Buscar por nome, endereço, bairro, cidade ou região"
             rotulo="Buscar condomínio"
           />
-          {isEscritorio(user.role) && (totalRevisar > 0 || soRevisar) && (
+          {isEscritorio(user.role) && totalIncompletos > 0 && filtro !== 'incompletos' && (
+            <button
+              type="button"
+              onClick={() => setFiltro('incompletos')}
+              className="w-full text-left rounded-lg border border-amx-amber/40 bg-amx-amber/10 px-3 py-2 min-h-[44px] text-xs font-semibold text-amx-amber"
+            >
+              {totalIncompletos === 1 ? '1 condomínio está com dados faltando.' : `${totalIncompletos} condomínios estão com dados faltando.`} Toque para ver quais.
+            </button>
+          )}
+          {isEscritorio(user.role) && (totalRevisar > 0 || totalIncompletos > 0 || filtro !== 'todos') && (
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filtro da lista">
-              {([[false, 'Todos'], [true, `Para revisar (${totalRevisar})`]] as [boolean, string][]).map(([valor, rotulo]) => (
+              {([
+                ['todos', 'Todos'],
+                ...(totalRevisar > 0 || filtro === 'revisar' ? [['revisar', `Para revisar (${totalRevisar})`]] : []),
+                ...(totalIncompletos > 0 || filtro === 'incompletos' ? [['incompletos', `Faltam dados (${totalIncompletos})`]] : []),
+              ] as ['todos' | 'revisar' | 'incompletos', string][]).map(([valor, rotulo]) => (
                 <button
-                  key={rotulo}
+                  key={valor}
                   type="button"
-                  aria-pressed={soRevisar === valor}
-                  onClick={() => setSoRevisar(valor)}
+                  aria-pressed={filtro === valor}
+                  onClick={() => setFiltro(valor)}
                   className={`font-heading text-[11px] font-semibold tracking-wider uppercase px-3.5 py-2 min-h-[44px] rounded-full transition-colors ${
-                    soRevisar === valor ? 'bg-amx-blue text-white' : 'border border-amx-line text-amx-muted hover:text-white'
+                    filtro === valor ? 'bg-amx-blue text-white' : 'border border-amx-line text-amx-muted hover:text-white'
                   }`}
                 >
                   {rotulo}
@@ -214,7 +239,7 @@ function CondominiosContent() {
           {filtrados.length === 0 && (
             <div className="py-8 flex flex-col items-center gap-3 text-center">
               <p className="text-sm text-amx-muted">
-                {soRevisar && !busca.trim() ? 'Nenhum condomínio para revisar.' : <>Nenhum condomínio encontrado para &lsquo;{busca.trim()}&rsquo;</>}
+                {filtro !== 'todos' && !busca.trim() ? (filtro === 'revisar' ? 'Nenhum condomínio para revisar.' : 'Nenhum condomínio com dados faltando.') : <>Nenhum condomínio encontrado para &lsquo;{busca.trim()}&rsquo;</>}
               </p>
               {podeCadastrarCondominioRapido(user.role) && (
                 <Button variant="secondary" className="min-h-[44px]" onClick={() => setShowRapido(true)}>
@@ -250,6 +275,7 @@ function CondominiosContent() {
                     {condominio.pendente_revisao && (
                       <Badge tone="warning">{isEscritorio(user.role) ? 'Novo — revisar' : 'Aguardando revisão'}</Badge>
                     )}
+                    {isEscritorio(user.role) && cadastroIncompleto(condominio) && <Badge tone="warning">Faltam dados</Badge>}
                     <Badge
                       tone={
                         condominio.monitoramento_ativo ? 'success' : 'neutral'

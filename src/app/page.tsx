@@ -3,6 +3,7 @@
 import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
 import { buscarCondominiosAtualizados, preCarregarOS, repetirAteAtualizar, salvoEm } from '@/lib/offline-cache';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -24,6 +25,7 @@ import { usePaginacao } from '@/lib/usePaginacao';
 import { Paginacao } from '@/components/ui/Paginacao';
 import { enderecoCompleto, enderecoCurto } from '@/lib/endereco';
 import type { Condominio, OS, OsStatus, OsTipo } from '@/lib/db';
+import { contarIncompletos } from '@/lib/cadastro-incompleto';
 import { Icon } from '@/components/ui/Icon';
 import { NovidadesCard } from '@/components/layout/NovidadesCard';
 import { ROTULO_AGUARDANDO, ehRetorno, estaAguardando, ordenarAguardando, previsaoVencida, tempoAguardando } from '@/lib/os-retorno';
@@ -343,6 +345,17 @@ function OsListContent() {
       <AvisoDadosSalvos em={dadosSalvosEm} onAtualizar={() => void load()} />
       {error && (
         <p className="text-xs font-semibold text-amx-red-hover bg-amx-red/10 mx-8 mt-4 rounded-lg px-3 py-2">{error}</p>
+      )}
+      {isEscritorio(user?.role) && contarIncompletos(condominios) > 0 && (
+        <Link
+          href="/condominios?filtro=incompletos"
+          className="block text-xs font-semibold mx-8 mt-4 rounded-lg px-3 py-2 min-h-[44px] text-amx-amber bg-amx-amber/10 border border-amx-amber/40"
+        >
+          {contarIncompletos(condominios) === 1
+            ? '1 condomínio está com dados faltando no cadastro.'
+            : `${contarIncompletos(condominios)} condomínios estão com dados faltando no cadastro.`}{' '}
+          Toque para completar.
+        </Link>
       )}
       {avisoCriacao && isEscritorio(user?.role) && (
         <p
