@@ -18,6 +18,7 @@ export function CondominioSelect({
   opcaoTodos,
   id,
   onCadastrarNovo,
+  onAtualizar,
 }: {
   condominios: Item[];
   valor: string;
@@ -26,8 +27,20 @@ export function CondominioSelect({
   id?: string;
   /** Só para quem pode (técnico): mostra "Não achou? Cadastrar condomínio" quando a busca não acha nada. */
   onCadastrarNovo?: (termoBuscado: string) => void;
+  /** Busca a lista no servidor de novo: condomínio cadastrado agora pode não ter chegado neste aparelho. */
+  onAtualizar?: () => Promise<boolean>;
 }) {
   const [termo, setTermo] = useState('');
+  const [atualizando, setAtualizando] = useState(false);
+  const [avisoAtualizar, setAvisoAtualizar] = useState('');
+  const atualizar = async () => {
+    if (!onAtualizar) return;
+    setAtualizando(true);
+    setAvisoAtualizar('');
+    const ok = await onAtualizar();
+    setAtualizando(false);
+    setAvisoAtualizar(ok ? 'Lista atualizada.' : 'Sem conexão para atualizar. Tente de novo com sinal.');
+  };
   const listaId = useId();
   const escolhido = condominios.find((c) => c.id === valor);
   const filtrados = useMemo(() => filtrarCondominios(condominios, termo), [condominios, termo]);
@@ -73,6 +86,17 @@ export function CondominioSelect({
         {filtrados.length === 0 && (
           <li className="px-3 py-3 text-sm text-amx-muted flex flex-col gap-2">
             <span>Nenhum condomínio encontrado para &lsquo;{termo.trim()}&rsquo;</span>
+            {onAtualizar && (
+              <button
+                type="button"
+                onClick={atualizar}
+                disabled={atualizando}
+                className="self-start min-h-[44px] rounded-lg border border-amx-line px-3 text-sm font-semibold text-white hover:bg-amx-panel disabled:opacity-60"
+              >
+                {atualizando ? 'Atualizando...' : 'Atualizar lista'}
+              </button>
+            )}
+            {avisoAtualizar && <span className="text-xs" aria-live="polite">{avisoAtualizar}</span>}
             {onCadastrarNovo && (
               <button
                 type="button"

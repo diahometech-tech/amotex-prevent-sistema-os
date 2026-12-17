@@ -1,7 +1,7 @@
 'use client';
 
 import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
-import { preCarregarOS, salvoEm } from '@/lib/offline-cache';
+import { buscarCondominiosAtualizados, preCarregarOS, repetirAteAtualizar, salvoEm } from '@/lib/offline-cache';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
@@ -124,7 +124,17 @@ function RotasContent() {
         const data = await osRes.json().catch(() => ({}));
         setError(data.error || 'Não foi possível carregar as rotas.');
       }
-      if (condRes.ok) setCondominios((await condRes.json()).condominios ?? []);
+      if (condRes.ok) {
+        setCondominios((await condRes.json()).condominios ?? []);
+        // Cópia guardada (internet lenta): busca de novo para não faltar nome de condomínio novo.
+        if (salvoEm(condRes)) {
+          repetirAteAtualizar(async () => {
+            const lista = await buscarCondominiosAtualizados<Condominio>();
+            if (lista) setCondominios(lista);
+            return !!lista;
+          });
+        }
+      }
       if (userRes?.ok) {
         const data = await userRes.json();
         const users: { id: string; nome: string; papel?: string }[] = data.users || [];

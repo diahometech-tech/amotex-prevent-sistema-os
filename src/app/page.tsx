@@ -1,7 +1,7 @@
 'use client';
 
 import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
-import { preCarregarOS, salvoEm } from '@/lib/offline-cache';
+import { buscarCondominiosAtualizados, preCarregarOS, repetirAteAtualizar, salvoEm } from '@/lib/offline-cache';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
@@ -110,6 +110,21 @@ function OsListContent() {
     return (id?: string) => (id ? map.get(id) : undefined);
   }, [tecnicos]);
 
+  // Lista de condomínios sempre da rede. No celular do técnico, com internet
+  // lenta, o app pode entregar a cópia guardada (modo sem sinal); aí a lista
+  // fica sem os condomínios cadastrados depois e eles "somem" da Nova OS.
+  // Devolve true quando veio a lista atualizada.
+  const atualizarCondominios = async (): Promise<boolean> => {
+    const lista = await buscarCondominiosAtualizados<Condominio>();
+    if (lista) setCondominios(lista);
+    return !!lista;
+  };
+
+  const abrirNovaOS = () => {
+    setShowCreate(true);
+    void atualizarCondominios();
+  };
+
   const load = async () => {
     try {
       const [osRes, condRes, userRes] = await Promise.all([
@@ -131,6 +146,8 @@ function OsListContent() {
       if (condRes.ok) {
         const data = await condRes.json();
         setCondominios(data.condominios || []);
+        // Veio a cópia guardada: tenta de novo quando a rede responder.
+        if (salvoEm(condRes)) repetirAteAtualizar(atualizarCondominios);
       }
       if (userRes?.ok) {
         const data = await userRes.json();
@@ -243,7 +260,7 @@ function OsListContent() {
               />
             </div>
             {user && podeAbrirOS(user.role) && (
-              <Button onClick={() => setShowCreate(true)}>+ Nova OS</Button>
+              <Button onClick={abrirNovaOS}>+ Nova OS</Button>
             )}
           </div>
         </div>
@@ -343,7 +360,7 @@ function OsListContent() {
           description="Ajuste os filtros acima ou crie uma nova ordem de serviço."
           action={
             user && podeAbrirOS(user.role) ? (
-              <Button onClick={() => setShowCreate(true)}>+ Nova OS</Button>
+              <Button onClick={abrirNovaOS}>+ Nova OS</Button>
             ) : undefined
           }
         />
@@ -383,6 +400,7 @@ function OsListContent() {
           tecnicos={tecnicos}
           onClose={() => setShowCreate(false)}
           onCondominioCriado={(c) => setCondominios((prev) => [...prev, c])}
+          onAtualizarCondominios={atualizarCondominios}
           onCreated={(os, aviso) => {
             setShowCreate(false);
             setOss((prev) => [os, ...prev]);
@@ -545,6 +563,7 @@ function NovaOsForm({
   onClose,
   onCreated,
   onCondominioCriado,
+  onAtualizarCondominios,
 }: {
   condominios: Condominio[];
   tecnicos: TecnicoLite[];
@@ -552,6 +571,8 @@ function NovaOsForm({
   onCreated: (os: OS, aviso?: ResultadoAviso) => void;
   /** Técnico cadastrou um condomínio novo aqui: a lista da tela entra o novo. */
   onCondominioCriado?: (c: Condominio) => void;
+  /** Busca a lista de condomínios de novo (botão "Atualizar lista" quando a busca não acha). */
+  onAtualizarCondominios?: () => Promise<boolean>;
 }) {
   const user = useAmxUser();
   const pausasEquipe = usePausasEquipe();
@@ -678,6 +699,7 @@ function NovaOsForm({
             valor={condominioId}
             onChange={setCondominioId}
             onCadastrarNovo={podeCadastrar ? abrirCadastro : undefined}
+            onAtualizar={onAtualizarCondominios}
           />
         </Field>
         <Field label="Tipo" required>

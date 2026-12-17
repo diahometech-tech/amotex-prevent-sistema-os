@@ -75,3 +75,29 @@ export async function preCarregarOS(
     }
   }
 }
+
+/**
+ * Lista de condomínios direto da rede. Devolve null quando não deu ou quando o
+ * service worker entregou a cópia guardada (internet lenta no celular do
+ * técnico): nesse caso a lista pode estar sem os condomínios cadastrados depois.
+ */
+export async function buscarCondominiosAtualizados<T = unknown>(): Promise<T[] | null> {
+  try {
+    const res = await fetch('/api/condominios', { cache: 'no-store' });
+    if (!res.ok || salvoEm(res)) return null;
+    const data = await res.json();
+    return (data.condominios ?? []) as T[];
+  } catch {
+    return null;
+  }
+}
+
+/** Tenta de novo em segundo plano (5 s, 15 s, 30 s) até `tentar` devolver true. */
+export function repetirAteAtualizar(tentar: () => Promise<boolean>): void {
+  void (async () => {
+    for (const espera of [5000, 15000, 30000]) {
+      await new Promise((r) => setTimeout(r, espera));
+      if (await tentar()) return;
+    }
+  })();
+}
