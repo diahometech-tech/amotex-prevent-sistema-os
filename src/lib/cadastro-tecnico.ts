@@ -144,12 +144,41 @@ function numeroDe(endereco: string | undefined | null): string | null {
   return m ? m[1] : null;
 }
 
-/** Quantas palavras do menor conjunto aparecem no outro (0 a 1). */
+/** Distância de edição (Levenshtein) entre duas palavras curtas. */
+function distancia(a: string, b: string): number {
+  if (a === b) return 0;
+  let ant = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const atual = [i];
+    for (let j = 1; j <= b.length; j++) {
+      atual[j] = Math.min(ant[j] + 1, atual[j - 1] + 1, ant[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    ant = atual;
+  }
+  return ant[b.length];
+}
+
+/**
+ * Mesma palavra, tolerando erro de digitação (18/12: "Reneta" x "Renata"
+ * passou como condomínio novo). Número só vale igual; palavra curta (até 3
+ * letras) também; de 4 a 6 letras aceita 1 letra trocada; de 7 em diante, 2.
+ */
+export function palavraParecida(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (/^\d+$/.test(a) || /^\d+$/.test(b)) return false;
+  const menor = Math.min(a.length, b.length);
+  if (menor < 4) return false;
+  return distancia(a, b) <= (menor >= 7 ? 2 : 1);
+}
+
+/** Quantas palavras do menor conjunto aparecem no outro (0 a 1), com tolerância a erro de digitação. */
 function contencao(a: string[], b: string[]): number {
   if (a.length === 0 || b.length === 0) return 0;
-  const B = new Set(b);
-  const comuns = new Set(a.filter((p) => B.has(p))).size;
-  return comuns / Math.min(new Set(a).size, B.size);
+  const A = [...new Set(a)];
+  const B = [...new Set(b)];
+  const [menor, maior] = A.length <= B.length ? [A, B] : [B, A];
+  const comuns = menor.filter((p) => maior.some((q) => palavraParecida(p, q))).length;
+  return comuns / menor.length;
 }
 
 /**
@@ -207,3 +236,23 @@ export function acharParecidos(
     .slice(0, limite)
     .map(({ pontos: _p, ...resto }) => resto); // eslint-disable-line @typescript-eslint/no-unused-vars
 }
+
+/**
+ * O que o cadastro do técnico pode fazer diante dos parecidos (18/12, trava
+ * contra duplicado). Regra única da tela e do servidor:
+ *  - 'bloqueado': há um muito parecido (mesmo endereço ou mesmo nome no mesmo
+ *    lugar). O técnico escolhe o existente; se for mesmo outro, quem cadastra
+ *    é o escritório.
+ *  - 'confirmar': só parecidos possíveis; ele tem de marcar "Não é nenhum destes".
+ *  - 'livre': nada parecido, ou já confirmou.
+ */
+export function avaliarDuplicado(parecidos: Pick<Parecido, 'forca'>[], confirmouNovo: boolean): 'bloqueado' | 'confirmar' | 'livre' {
+  if (parecidos.some((p) => p.forca === 'forte')) return 'bloqueado';
+  if (parecidos.length > 0 && !confirmouNovo) return 'confirmar';
+  return 'livre';
+}
+
+export const MSG_DUPLICADO_BLOQUEADO =
+  'Este condomínio já está cadastrado. Toque em "É este" para usar o que já existe. Se tiver certeza de que é outro, peça ao escritório para cadastrar.';
+export const MSG_DUPLICADO_CONFIRMAR =
+  'Confira os parecidos acima. Se for um deles, toque em "É este". Se for outro condomínio, marque "Não é nenhum destes".';

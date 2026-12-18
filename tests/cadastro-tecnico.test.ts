@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   acharParecidos,
+  avaliarDuplicado,
+  palavraParecida,
   filtrarCorpoCadastroTecnico,
   montarEnderecoComNumero,
   prepararCadastroTecnico,
@@ -171,5 +173,37 @@ describe('condomínios parecidos', () => {
     expect(acharParecidos({ nome: '' }, lista)).toEqual([]);
     const muitos = Array.from({ length: 20 }, (_, i) => ({ id: String(i), nome: 'Gaivotas', endereco: 'Rua A, 1', bairro: 'Mooca' }));
     expect(acharParecidos({ nome: 'Gaivotas', endereco: 'Rua A, 1', bairro: 'Mooca' }, muitos, 3)).toHaveLength(3);
+  });
+});
+
+describe('trava de duplicado (18/12)', () => {
+  const lista = [
+    { id: 'r', nome: 'Condomínio Renata', endereco: 'Rua Arnaldo Bandeira, 75', bairro: 'Vila Prudente' },
+    { id: 'g', nome: 'Edifício Gaivotas', endereco: 'Rua das Flores, 123', bairro: 'Mooca' },
+  ];
+
+  it('erro de digitação no nome ainda acha o existente', () => {
+    const r = acharParecidos({ nome: 'Condominio Reneta', endereco: 'Rua Arnoldo Bandeira, 75', bairro: 'Vila Prudente' }, lista);
+    expect(r[0]).toMatchObject({ id: 'r', forca: 'forte' });
+  });
+
+  it('rua digitada com erro e mesmo número é o mesmo endereço', () => {
+    const r = acharParecidos({ nome: 'Residencial Sol', endereco: 'R. Arnoldo Bandera 75', bairro: 'Vila Prudente' }, lista);
+    expect(r.find((p) => p.id === 'r')).toMatchObject({ forca: 'forte', motivo: 'Mesmo endereço' });
+  });
+
+  it('tolerância não junta palavras diferentes de verdade nem números', () => {
+    expect(palavraParecida('renata', 'reneta')).toBe(true);
+    expect(palavraParecida('flores', 'flora')).toBe(false);
+    expect(palavraParecida('sol', 'sul')).toBe(false);
+    expect(palavraParecida('75', '76')).toBe(false);
+    expect(palavraParecida('bandeira', 'bandiera')).toBe(true);
+  });
+
+  it('muito parecido trava mesmo confirmando; parecido pede confirmação', () => {
+    expect(avaliarDuplicado([{ forca: 'forte' }], true)).toBe('bloqueado');
+    expect(avaliarDuplicado([{ forca: 'possivel' }], false)).toBe('confirmar');
+    expect(avaliarDuplicado([{ forca: 'possivel' }], true)).toBe('livre');
+    expect(avaliarDuplicado([], false)).toBe('livre');
   });
 });
