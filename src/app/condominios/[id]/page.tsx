@@ -19,6 +19,7 @@ import { ContratoCondominio } from '@/components/financeiro/ContratoCondominio';
 import { AcessoSindico } from '@/components/cadastro/AcessoSindico';
 import { ReservatorioForm } from '@/components/cadastro/ReservatorioForm';
 import { ContatoForm } from '@/components/cadastro/ContatoForm';
+import { ContatosDoCondominio } from '@/components/os/ContatosDoCondominio';
 import { ComoChegar } from '@/components/os/ComoChegar';
 import { BotoesMapa } from '@/components/os/LocalDoCondominio';
 import { linkMapa, linkWaze } from '@/lib/endereco';
@@ -28,6 +29,7 @@ import {
   podeEditarCondominio,
   podeEditarEnderecoCondominio,
   podeEditarContato,
+  podeEditarContatoEmCampo,
   podeEditarEquipamento,
   podeEditarComoChegar,
   podeVerContrato,
@@ -74,6 +76,11 @@ function CondominioDetailContent() {
   // Técnico não tem a aba Reservatórios: abre direto em Contatos.
   const [activeTab, setActiveTab] = useState<TabType>(podeVerReservatorios(user?.role) ? 'reservatorios' : 'contatos');
   const [tabData, setTabData] = useState<TabState>({});
+  // Chegou do cadastro rápido (/condominios/[id]?novo=1): avisa e convida a
+  // cadastrar os contatos de quem responde lá.
+  const [recemCadastrado] = useState(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('novo') === '1'
+  );
   const [loadingTab, setLoadingTab] = useState(false);
 
   const [editingType, setEditingType] = useState<EditingItemType | null>(null);
@@ -586,7 +593,31 @@ function CondominioDetailContent() {
         />
       )}
 
-      {activeTab === 'contatos' && (
+      {recemCadastrado && activeTab === 'contatos' && podeEditarContatoEmCampo(user.role) && (
+        <div className="mb-4 p-3 bg-amx-green/12 border border-amx-green/30 rounded-lg text-amx-green text-xs font-semibold">
+          Condomínio cadastrado. O escritório vai revisar os dados; você já pode abrir OS nele. Se souber, adicione aqui o síndico, o zelador ou outro responsável.
+        </div>
+      )}
+      {/* Técnico (18/12): adiciona e corrige zelador, síndico, gerente e portaria
+          direto na página do condomínio, inclusive no que ele mesmo acabou de
+          cadastrar. Mesmo bloco da OS; o servidor aplica as mesmas regras. */}
+      {activeTab === 'contatos' && !podeEditarContato(user.role) && podeEditarContatoEmCampo(user.role) && (
+        isLoadingCurrentTab ? (
+          <div className="flex justify-center py-8">
+            <Spinner />
+          </div>
+        ) : (
+          <ContatosDoCondominio
+            condominioId={condominio.id}
+            contatos={contatosData?.data ?? []}
+            podeEditar
+            onChange={(lista) =>
+              setTabData((prev) => ({ ...prev, contatos: { data: lista, loaded: true } }))
+            }
+          />
+        )
+      )}
+      {activeTab === 'contatos' && (podeEditarContato(user.role) || !podeEditarContatoEmCampo(user.role)) && (
         <ContatosTab
           condominio={condominio}
           user={user}

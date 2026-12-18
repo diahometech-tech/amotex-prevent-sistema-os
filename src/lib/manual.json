@@ -140,7 +140,7 @@
             "Em Acesso do síndico ao painel, clique em + Criar acesso. O sistema gera a senha e monta a mensagem pronta: clique em Copiar mensagem e envie ao síndico.",
             "Cliente que saiu: Editar e desmarque Contrato ativo (mantém o histórico). Apagar condomínio é só para cadastro de teste ou feito por engano e pede para digitar o nome.",
             "No cadastro, Monitoramento ativo mostra Ligado ou Desligado por escrito. Em condomínio novo ele começa Desligado; ligue só quando houver sensor funcionando.",
-            "O técnico pode cadastrar e corrigir contato (nome, papel e telefone) dos condomínios das OS dele, pelo bloco Contatos do condomínio da OS. Excluir contato e mudar a ordem de chamada continuam aqui com você e com a secretária. Os papéis agora incluem Gerente e Portaria.",
+            "O técnico pode cadastrar e corrigir contato (nome, papel e telefone) de qualquer condomínio, pelo bloco Contatos do condomínio da OS ou pela aba Contatos na página do condomínio. Excluir contato e mudar a ordem de chamada continuam aqui com você e com a secretária. Os papéis agora incluem Gerente e Portaria.",
             "Como chegar: o quadro amarelo na página do condomínio (e no bloco Local da OS) guarda a dica de acesso, como entrada pela rua de trás ou portão cinza, até 500 letras. Gestor, secretária e técnicos podem editar; o técnico só consegue mudar esse campo. Com a localização no mapa preenchida, os botões Google Maps e Waze usam o ponto exato; sem ela, usam o endereço escrito.",
             "Equipamentos: na aba Equipamentos, o botão Salvar e cadastrar outro mantém o formulário aberto com a mesma categoria e tipo, para cadastrar várias bombas iguais em sequência.",
             "Condomínio novo cadastrado pelo técnico no local aparece com o selo Novo — revisar e você recebe um aviso. Use o filtro Para revisar na lista.",
@@ -597,7 +597,8 @@
           "passos": [
             "Dentro da OS, o bloco Contatos do condomínio mostra o zelador, o gerente, a portaria e o síndico, cada um com o botão Ligar.",
             "Descobriu um contato novo ou o número mudou? Toque em Adicionar contato (ou em Editar), informe o nome, quem é e o telefone, e salve.",
-            "Você pode cadastrar e corrigir contatos de qualquer condomínio, também pela página do condomínio em Condomínios. Excluir contato e mudar a ordem de chamada é com o escritório."
+            "Você pode cadastrar e corrigir contatos de qualquer condomínio, também pela página do condomínio em Condomínios (aba Contatos). Excluir contato e mudar a ordem de chamada é com o escritório.",
+            "Cadastrou um condomínio novo? Ao salvar, a página dele abre na aba Contatos: já adicione o síndico, o zelador ou outro responsável, mesmo que faltem outros dados. O escritório completa o resto depois."
           ]
         },
         {
