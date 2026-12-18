@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
-import { acharParecidos, montarEnderecoComNumero, OBSERVACAO_TECNICO_MAX, type Parecido } from '@/lib/cadastro-tecnico';
+import { MSG_DUPLICADO_BLOQUEADO, MSG_DUPLICADO_CONFIRMAR, acharParecidos, avaliarDuplicado, montarEnderecoComNumero, OBSERVACAO_TECNICO_MAX, type Parecido } from '@/lib/cadastro-tecnico';
 import { obterLocalizacao } from '@/lib/localizacao-cliente';
 import { REGIOES, regiaoPorCep } from '@/lib/regioes';
 import type { Condominio } from '@/lib/db';
@@ -60,7 +60,12 @@ export function CadastroRapidoCondominio({
     const ids = new Set(locais.map((p) => p.id));
     return [...locais, ...doServidor.filter((p) => !ids.has(p.id))];
   }, [f.nome, f.endereco, f.numero, f.bairro, existentes, doServidor]);
-  const temForte = parecidos.some((p) => p.forca === 'forte');
+  // Trava de duplicado (18/12): mesma regra do servidor.
+  const situacao = avaliarDuplicado(parecidos, confirmaNovo);
+  // Só o nome bate e o endereço ainda não foi preenchido: não é trava definitiva,
+  // o endereço decide (outro endereço vira "parecido" e ele confirma que é outro).
+  const travaSoPeloNome =
+    situacao === 'bloqueado' && parecidos.filter((p) => p.forca === 'forte').every((p) => p.motivo === 'Mesmo nome');
 
   const usarLocalizacao = async () => {
     setPegandoLoc(true);
@@ -78,8 +83,8 @@ export function CadastroRapidoCondominio({
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro('');
-    if (temForte && !confirmaNovo) {
-      setErro('Veja os parecidos acima. Se for outro condomínio, marque "Não é nenhum destes".');
+    if (situacao !== 'livre') {
+      setErro(situacao === 'bloqueado' ? MSG_DUPLICADO_BLOQUEADO : MSG_DUPLICADO_CONFIRMAR);
       return;
     }
     setBusy(true);
@@ -142,7 +147,13 @@ export function CadastroRapidoCondominio({
               </li>
             ))}
           </ul>
-          {temForte && (
+          {situacao === 'bloqueado' ? (
+            <p className="text-xs font-semibold text-amx-amber">
+              {travaSoPeloNome
+                ? 'Já tem um condomínio com esse nome. Se for ele, toque em É este. Se não for, preencha rua, número e bairro abaixo: com endereço diferente você confirma que é outro.'
+                : 'Já está cadastrado no mesmo lugar. Use o que existe (É este). Se tiver certeza de que é outro, peça ao escritório para cadastrar.'}
+            </p>
+          ) : (
             <label className="flex items-start gap-2 text-xs text-white min-h-[44px] cursor-pointer">
               <input type="checkbox" checked={confirmaNovo} onChange={(e) => setConfirmaNovo(e.target.checked)} className="mt-0.5 h-5 w-5 shrink-0" />
               <span>Não é nenhum destes, é outro condomínio.</span>
@@ -195,7 +206,7 @@ export function CadastroRapidoCondominio({
         <Button type="button" variant="secondary" className="min-h-[44px]" onClick={onCancelar} disabled={busy}>
           Cancelar
         </Button>
-        <Button type="submit" className="min-h-[44px] flex-1 sm:flex-none" disabled={busy}>
+        <Button type="submit" className="min-h-[44px] flex-1 sm:flex-none" disabled={busy || situacao === 'bloqueado'}>
           {busy ? 'Cadastrando...' : 'Cadastrar condomínio'}
         </Button>
       </div>

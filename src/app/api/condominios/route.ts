@@ -3,7 +3,7 @@ import { Database, type Contato } from '@/lib/db';
 import { telefonesDoLocal } from '@/lib/endereco';
 import { condominioParaPapel, getSessionFromRequest, isScopedToOwnCondominio, type SessionUser } from '@/lib/auth';
 import { lerCorpoJson } from '@/lib/corpo-requisicao';
-import { acharParecidos, prepararCadastroTecnico } from '@/lib/cadastro-tecnico';
+import { MSG_DUPLICADO_BLOQUEADO, MSG_DUPLICADO_CONFIRMAR, acharParecidos, avaliarDuplicado, prepararCadastroTecnico } from '@/lib/cadastro-tecnico';
 import { nivelPadraoDoPapel } from '@/lib/contato-acesso';
 import { enviarPushUsuarios } from '@/lib/push';
 import { isEscritorio, podeEditarCondominio } from '@/lib/roles';
@@ -52,9 +52,11 @@ async function cadastrarComoTecnico(request: NextRequest, session: SessionUser) 
   const { dados, zelador, confirmarNovo } = prep.valor;
   try {
     const parecidos = acharParecidos({ nome: dados.nome ?? '', endereco: dados.endereco, bairro: dados.bairro }, await Database.getCondominios());
-    if (!confirmarNovo && parecidos.some((p) => p.forca === 'forte')) {
+    // Trava de duplicado (18/12): muito parecido não passa nem confirmando; parecido exige confirmação.
+    const situacao = avaliarDuplicado(parecidos, confirmarNovo);
+    if (situacao !== 'livre') {
       return NextResponse.json(
-        { error: 'Já existe um condomínio parecido. Confira a lista: se for o mesmo, escolha o que já está cadastrado.', parecidos },
+        { error: situacao === 'bloqueado' ? MSG_DUPLICADO_BLOQUEADO : MSG_DUPLICADO_CONFIRMAR, parecidos, bloqueado: situacao === 'bloqueado' },
         { status: 409 }
       );
     }

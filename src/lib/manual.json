@@ -144,6 +144,7 @@
             "Como chegar: o quadro amarelo na página do condomínio (e no bloco Local da OS) guarda a dica de acesso, como entrada pela rua de trás ou portão cinza, até 500 letras. Gestor, secretária e técnicos podem editar; o técnico só consegue mudar esse campo. Com a localização no mapa preenchida, os botões Google Maps e Waze usam o ponto exato; sem ela, usam o endereço escrito.",
             "Equipamentos: na aba Equipamentos, o botão Salvar e cadastrar outro mantém o formulário aberto com a mesma categoria e tipo, para cadastrar várias bombas iguais em sequência.",
             "Condomínio novo cadastrado pelo técnico no local aparece com o selo Novo — revisar e você recebe um aviso. Use o filtro Para revisar na lista.",
+            "Se o cadastro novo parecer repetido de um condomínio que já existia, a faixa de revisão mostra qual. Sendo o mesmo, apague o novo (apagar leva junto as OS dele).",
             "Abra, confira endereço e localização, complete CNPJ, contrato e contatos e toque em Revisado. Enquanto estiver pendente, ele não entra na carteira, nas cobranças nem no planejamento de preventivas, mas o técnico já pode abrir OS nele.",
             "Condomínio ativo com algum dado faltando (endereço, bairro, região, mapa, responsável, CNPJ, valor, início do contrato ou e-mail de cobrança) tem o selo Faltam dados. O Início mostra quantos são; toque no aviso ou use o filtro Faltam dados na lista. Na página do condomínio aparece o que falta e o botão Completar cadastro.",
             "Se o técnico criou um duplicado, apague o cadastro novo pelo botão de apagar e use o que já existia."
@@ -525,7 +526,8 @@
             "Primeiro procure de novo: na lista Condomínios ou na Nova OS, digite parte do nome ou da rua. Condomínio pode estar cadastrado com outro nome.",
             "Não achou? Toque em Não achou? Cadastrar condomínio (na Nova OS, quando a busca não acha nada) ou em + Cadastrar condomínio novo, na tela Condomínios.",
             "Preencha nome, rua, número e bairro. O CEP sugere a região; você pode trocar. Zelador (nome e telefone) e observação são opcionais.",
-            "Enquanto você digita, o sistema mostra Parecidos já cadastrados. Se for um deles, toque em É este e use o que já existe. Só se for outro condomínio marque Não é nenhum destes.",
+            "Antes de cadastrar, procure o condomínio na lista de Condomínios ou no campo Condomínio da Nova OS (por nome ou rua). Não ter OS aberta não quer dizer que o condomínio não está cadastrado.",
+            "Enquanto você digita, o sistema mostra Parecidos já cadastrados, mesmo com erro de digitação. Se for um deles, toque em É este e use o que já existe. Se aparecer Muito parecido, o cadastro fica travado: use o existente ou peça ao escritório para cadastrar. Se só aparecer parecido, marque Não é nenhum destes para seguir.",
             "Se estiver na frente do condomínio, toque em Usar minha localização atual: o Waze, a rota e a estimativa de chegada passam a funcionar. Confira se você está mesmo no local.",
             "Toque em Cadastrar condomínio. Ele fica com o selo Aguardando revisão e o escritório recebe um aviso para completar CNPJ e contrato. Você já pode abrir a OS nele. Precisa de internet: sem sinal, tente de novo quando voltar.",
             "Depois de cadastrado você não altera os dados (só o Como chegar). Se errou algo, avise o escritório."
