@@ -49,7 +49,6 @@ function CondominiosContent() {
   const [busca, setBusca] = useState('');
   // Cadastro rápido do técnico (10/12) e filtro "Para revisar" do escritório.
   const [showRapido, setShowRapido] = useState(false);
-  const [cadastradoAviso, setCadastradoAviso] = useState('');
   // 'incompletos' (17/12): condomínio ativo com algum dado faltando (src/lib/cadastro-incompleto.ts).
   // Link do aviso do Início abre já filtrado: /condominios?filtro=incompletos
   const [filtro, setFiltro] = useState<'todos' | 'revisar' | 'incompletos'>(() => {
@@ -153,12 +152,6 @@ function CondominiosContent() {
           </div>
         )}
       </div>
-
-      {cadastradoAviso && (
-        <div className="mb-4 p-3 bg-amx-green/12 border border-amx-green/30 rounded-lg text-amx-green text-xs font-semibold">
-          {cadastradoAviso}
-        </div>
-      )}
 
       {error && (
         <div className="mb-4 p-3 bg-amx-red/12 border border-amx-red/30 rounded-lg text-amx-red-hover text-xs font-semibold">
@@ -308,10 +301,12 @@ function CondominiosContent() {
                   router.push(`/condominios/${id}`);
                 }}
                 onCriado={(c) => {
+                  // Abre o condomínio novo na aba Contatos (padrão do técnico) para já
+                  // cadastrar síndico, zelador ou quem mais responder lá (18/12).
                   setCondominios((prev) => [c, ...prev]);
                   setShowRapido(false);
                   setBusca('');
-                  setCadastradoAviso(`${c.nome} cadastrado. O escritório vai revisar os dados; você já pode abrir OS nele.`);
+                  router.push(`/condominios/${c.id}?novo=1`);
                 }}
               />
             </div>
