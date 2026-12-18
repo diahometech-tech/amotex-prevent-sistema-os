@@ -249,7 +249,8 @@ function CondominiosContent() {
             >
               <Card className="cursor-pointer hover:border-amx-muted transition-colors">
                 <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-                  <div className="flex-1">
+                  {/* basis-48: o nome guarda ~12rem; sem espaço, os selos descem para a linha de baixo (18/12). */}
+                  <div className="flex-1 min-w-0 basis-48 break-words">
                     <h3 className="font-semibold text-white mb-1">
                       {condominio.nome}
                     </h3>
