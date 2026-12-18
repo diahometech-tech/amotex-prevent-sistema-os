@@ -62,6 +62,10 @@ export function CadastroRapidoCondominio({
   }, [f.nome, f.endereco, f.numero, f.bairro, existentes, doServidor]);
   // Trava de duplicado (18/12): mesma regra do servidor.
   const situacao = avaliarDuplicado(parecidos, confirmaNovo);
+  // Só o nome bate e o endereço ainda não foi preenchido: não é trava definitiva,
+  // o endereço decide (outro endereço vira "parecido" e ele confirma que é outro).
+  const travaSoPeloNome =
+    situacao === 'bloqueado' && parecidos.filter((p) => p.forca === 'forte').every((p) => p.motivo === 'Mesmo nome');
 
   const usarLocalizacao = async () => {
     setPegandoLoc(true);
@@ -145,7 +149,9 @@ export function CadastroRapidoCondominio({
           </ul>
           {situacao === 'bloqueado' ? (
             <p className="text-xs font-semibold text-amx-amber">
-              Já está cadastrado. Use o que existe (É este). Se tiver certeza de que é outro, peça ao escritório para cadastrar.
+              {travaSoPeloNome
+                ? 'Já tem um condomínio com esse nome. Se for ele, toque em É este. Se não for, preencha rua, número e bairro abaixo: com endereço diferente você confirma que é outro.'
+                : 'Já está cadastrado no mesmo lugar. Use o que existe (É este). Se tiver certeza de que é outro, peça ao escritório para cadastrar.'}
             </p>
           ) : (
             <label className="flex items-start gap-2 text-xs text-white min-h-[44px] cursor-pointer">
