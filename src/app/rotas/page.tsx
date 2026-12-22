@@ -15,6 +15,7 @@ import { PausasDaEquipe } from '@/components/os/PausasDaEquipe';
 import { PlanejarPreventivas } from '@/components/os/PlanejarPreventivas';
 import { PainelPreventivasMes } from '@/components/os/PainelPreventivasMes';
 import { ReorganizarRotas } from '@/components/os/ReorganizarRotas';
+import { ReagendarAtrasadas } from '@/components/os/ReagendarAtrasadas';
 import { SugerirPorRegiao } from '@/components/os/SugerirPorRegiao';
 import { PartidaDaRota } from '@/components/os/PartidaDaRota';
 import { AvisoRotaEspalhada, EtiquetaRegiao, ResumoRegioes } from '@/components/os/ResumoRegioes';
@@ -83,6 +84,7 @@ function RotasContent() {
   const [selectedOsId, setSelectedOsId] = useState<string | null>(null);
   const [showPlanejar, setShowPlanejar] = useState(false);
   const [showReorganizar, setShowReorganizar] = useState(false);
+  const [showReagendar, setShowReagendar] = useState(false);
   const [showSugerir, setShowSugerir] = useState(false);
   const [rotaDia, setRotaDia] = useState<RotaDiaCarregada | null>(null);
   // Ordem em edição (ainda não salva), amarrada ao técnico e ao dia em que foi feita.
@@ -576,6 +578,9 @@ function RotasContent() {
               <Button size="sm" variant="secondary" onClick={() => setShowReorganizar(true)}>
                 Reorganizar agora
               </Button>
+              <Button size="sm" variant="secondary" onClick={() => setShowReagendar(true)}>
+                Reagendar atrasadas
+              </Button>
               <Button size="sm" onClick={() => setShowPlanejar(true)}>
                 Planejar preventivas do mês
               </Button>
@@ -692,6 +697,9 @@ function RotasContent() {
 
       <Modal open={showReorganizar} onClose={() => setShowReorganizar(false)} maxWidth="max-w-2xl">
         {showReorganizar && <ReorganizarRotas onClose={() => setShowReorganizar(false)} onAplicado={load} />}
+      </Modal>
+      <Modal open={showReagendar} onClose={() => setShowReagendar(false)} maxWidth="max-w-2xl">
+        {showReagendar && <ReagendarAtrasadas onClose={() => setShowReagendar(false)} onAplicado={load} />}
       </Modal>
 
       {selectedOsId && (
