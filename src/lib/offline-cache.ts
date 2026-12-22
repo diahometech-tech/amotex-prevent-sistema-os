@@ -37,43 +37,95 @@ export async function limparDadosOffline(): Promise<void> {
   }
 }
 
-let ultimaPreCarga = 0;
+export interface PreparoSemSinal {
+  em: string;
+  total: number;
+  guardadas: number;
+}
+
+const INTERVALO_PREPARO_MS = 10 * 60_000;
+const MAX_OS_GUARDADAS = 100;
+
+let ultimoPreparo: PreparoSemSinal | null = null;
+let preparando: Promise<PreparoSemSinal | null> | null = null;
 
 /**
- * Com sinal, guarda no aparelho o detalhe e os equipamentos das OS do técnico de
- * hoje e de amanhã (e atrasadas), mais as telas principais, para abrirem sem rede.
- * Em segundo plano; falha não incomoda ninguém. No máximo uma vez a cada 10 min.
+ * No primeiro acesso o service worker ainda não "assumiu" a página: o que for
+ * pedido antes disso não passa por ele e não fica guardado.
  */
-export async function preCarregarOS(
-  oss: { id: string; condominio_id: string; tecnico_id?: string; status: string; data_programada?: string }[],
-  tecnicoId: string
-): Promise<void> {
-  if (typeof navigator === 'undefined' || navigator.onLine === false) return;
-  if (Date.now() - ultimaPreCarga < 10 * 60_000) return;
-  ultimaPreCarga = Date.now();
-  const amanha = new Date(Date.now() + 86_400_000);
-  const limite = `${amanha.getFullYear()}-${String(amanha.getMonth() + 1).padStart(2, '0')}-${String(amanha.getDate()).padStart(2, '0')}`;
-  const alvo = oss
-    .filter((o) => o.tecnico_id === tecnicoId && o.status !== 'finalizada' && o.status !== 'cancelada' && (!o.data_programada || o.data_programada <= limite))
-    .slice(0, 25);
+async function aguardarControle(ms = 15_000): Promise<boolean> {
+  const sw = typeof navigator === 'undefined' ? undefined : navigator.serviceWorker;
+  if (!sw) return false;
+  if (sw.controller) return true;
+  return new Promise((resolve) => {
+    const fim = (ok: boolean) => {
+      clearTimeout(t);
+      sw.removeEventListener('controllerchange', aoAssumir);
+      resolve(ok);
+    };
+    const aoAssumir = () => fim(true);
+    const t = setTimeout(() => fim(!!sw.controller), ms);
+    sw.addEventListener('controllerchange', aoAssumir);
+  });
+}
+
+async function preparar(): Promise<PreparoSemSinal | null> {
+  if (!(await aguardarControle())) return null;
   try {
-    const reg = await navigator.serviceWorker?.getRegistration();
+    // Sem a cópia de /api/auth/me o app nem abre sem sinal.
+    const me = await fetch('/api/auth/me', { cache: 'no-store' });
+    if (!me.ok || salvoEm(me) || (await me.json()).user?.role !== 'tecnico') return null;
+
+    const lista = await fetch('/api/os', { cache: 'no-store' });
+    if (!lista.ok || salvoEm(lista)) return null;
+    const oss: { id: string; condominio_id: string; status: string; data_programada?: string }[] = (await lista.json()).oss ?? [];
+    const abertas = oss
+      .filter((o) => o.status !== 'finalizada' && o.status !== 'cancelada')
+      .sort((a, b) => (a.data_programada ?? '').localeCompare(b.data_programada ?? ''))
+      .slice(0, MAX_OS_GUARDADAS);
+
+    const reg = await navigator.serviceWorker.getRegistration();
     reg?.active?.postMessage({ tipo: 'aquecer', urls: ['/', '/rotas'] });
-  } catch {
-    // segue
-  }
-  const urls = new Set<string>();
-  for (const o of alvo) {
-    urls.add(`/api/os/${o.id}`);
-    urls.add(`/api/condominios/${o.condominio_id}/equipamentos`);
-  }
-  for (const u of urls) {
-    try {
-      await fetch(u, { cache: 'no-store' });
-    } catch {
-      return; // perdeu o sinal: para
+    // Pede ao aparelho para não apagar os dados quando faltar espaço.
+    void navigator.storage?.persist?.().catch(() => {});
+
+    const guardar = async (url: string) => {
+      const r = await fetch(url, { cache: 'no-store' });
+      return r.ok && !salvoEm(r);
+    };
+    await Promise.all([guardar('/api/condominios'), guardar('/api/users')]);
+    const equipamentos = new Set<string>();
+    let guardadas = 0;
+    for (const o of abertas) {
+      if (await guardar(`/api/os/${o.id}`)) guardadas++;
+      if (!equipamentos.has(o.condominio_id)) {
+        equipamentos.add(o.condominio_id);
+        await guardar(`/api/condominios/${o.condominio_id}/equipamentos`);
+      }
     }
+    return { em: new Date().toISOString(), total: abertas.length, guardadas };
+  } catch {
+    return null; // perdeu o sinal: tenta de novo na próxima
   }
+}
+
+/**
+ * Com sinal, guarda no aparelho tudo o que o técnico precisa para trabalhar sem
+ * rede: quem ele é, a lista, TODAS as OS abertas (de qualquer data, mesmo sem
+ * ter aberto cada uma) e os equipamentos. Repete no máximo a cada 10 minutos.
+ * Devolve o último preparo que deu certo, ou null.
+ */
+export function prepararModoSemSinal(): Promise<PreparoSemSinal | null> {
+  if (preparando) return preparando;
+  if (typeof navigator === 'undefined' || navigator.onLine === false) return Promise.resolve(ultimoPreparo);
+  const completo = ultimoPreparo && ultimoPreparo.guardadas === ultimoPreparo.total;
+  if (completo && Date.now() - Date.parse(ultimoPreparo!.em) < INTERVALO_PREPARO_MS) return Promise.resolve(ultimoPreparo);
+  preparando = preparar()
+    .then((r) => (r ? (ultimoPreparo = r) : ultimoPreparo))
+    .finally(() => {
+      preparando = null;
+    });
+  return preparando;
 }
 
 /**

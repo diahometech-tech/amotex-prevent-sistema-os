@@ -1,7 +1,7 @@
 'use client';
 
 import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
-import { buscarCondominiosAtualizados, preCarregarOS, repetirAteAtualizar, salvoEm } from '@/lib/offline-cache';
+import { buscarCondominiosAtualizados, repetirAteAtualizar, salvoEm } from '@/lib/offline-cache';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
 import { Badge } from '@/components/ui/Badge';
@@ -121,7 +121,6 @@ function RotasContent() {
         const data = await osRes.json();
         setOss(data.oss ?? []);
         setDadosSalvosEm(salvoEm(osRes));
-        if (!salvoEm(osRes) && user?.role === 'tecnico') void preCarregarOS(data.oss ?? [], user.id);
       } else {
         const data = await osRes.json().catch(() => ({}));
         setError(data.error || 'Não foi possível carregar as rotas.');

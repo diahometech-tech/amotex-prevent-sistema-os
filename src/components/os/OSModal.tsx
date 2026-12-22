@@ -236,7 +236,7 @@ export function OSModal({
         }
       })
       .catch(() => {
-        if (!cancelled) setLoadError('Erro de conexão ao carregar a OS.');
+        if (!cancelled) setLoadError('Sem sinal, e esta OS não está guardada neste aparelho.');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

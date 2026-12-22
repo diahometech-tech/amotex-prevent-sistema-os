@@ -680,7 +680,7 @@
         {
           "titulo": "Trabalhar sem sinal",
           "passos": [
-            "Antes de sair, abra o Sistema com sinal (Wi-Fi ou 4G) pelo menos uma vez no celular e deixe a lista de OS carregar. Assim as suas OS de hoje e de amanhã ficam guardadas no aparelho. Se nunca abriu com sinal naquele celular, não há o que mostrar sem sinal.",
+            "Antes de sair, abra o Sistema com sinal (Wi-Fi ou 4G) e espere aparecer no alto da tela \"Pronto para usar sem sinal\". Nessa hora todas as suas OS abertas, de qualquer data, ficam guardadas no aparelho, mesmo as que você nunca abriu. Se aparecer \"Só X de Y OS guardadas\", fique um pouco mais onde há sinal. Se nunca abriu com sinal naquele celular, não há o que mostrar sem sinal.",
             "Sem sinal, o Sistema abre normalmente e mostra o aviso amarelo \"Sem sinal — mostrando dados salvos às HH:MM\". Quando o sinal voltar, toque em Atualizar (ou espere: a tela se atualiza sozinha).",
             "Sem sinal você pode: marcar e desmarcar itens do checklist, acrescentar item, cadastrar equipamento, tirar fotos, assinar, tocar em Estou a caminho, Cheguei no local e Finalizar OS.",
             "O que foi feito sem sinal aparece na hora, com o selo cinza \"aguardando envio\". Na faixa amarela no topo aparece \"N envios aguardando sinal\"; toque nela para ver a lista. Quando o sinal voltar, tudo sobe sozinho, na ordem, e o selo some. Não precisa fazer de novo.",
