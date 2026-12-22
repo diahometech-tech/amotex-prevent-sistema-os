@@ -141,6 +141,9 @@ function CondominiosContent() {
             <Button variant="secondary" onClick={() => setShowImport(true)}>
               Importar planilha
             </Button>
+            <Button variant="secondary" onClick={() => { window.location.href = '/api/condominios/exportar'; }}>
+              Exportar planilha
+            </Button>
             <Button
               onClick={() => {
                 setShowForm(true);
