@@ -228,11 +228,8 @@ self.addEventListener('fetch', (event) => {
       (async () => {
         const rede = fetch(req);
         const guardar = async (r) => {
-          if (caminho === '/api/auth/me') {
-            if (r.ok) await registrarUsuario(r);
-            return;
-          }
           if (!r.ok) return;
+          if (caminho === '/api/auth/me') await registrarUsuario(r);
           const meta = await papelAtual();
           if (!meta || meta.role !== 'tecnico') return;
           const cache = await caches.open(C_API);
@@ -240,20 +237,11 @@ self.addEventListener('fetch', (event) => {
         };
         try {
           const r = await comEspera(rede, ESPERA_REDE_MS + 1500);
-          event.waitUntil(guardar(r.clone()).catch(() => {}));
-          if (caminho === '/api/auth/me' && r.ok) {
-            // me guarda a própria cópia (só do técnico) depois de registrar o papel.
-            event.waitUntil(
-              (async () => {
-                await registrarUsuario(r.clone());
-                const meta = await papelAtual();
-                if (meta && meta.role === 'tecnico') {
-                  const cache = await caches.open(C_API);
-                  await cache.put(url.pathname, comMarca(r.clone()));
-                }
-              })().catch(() => {})
-            );
-          }
+          const gravacao = guardar(r.clone()).catch(() => {});
+          // Quem é a pessoa precisa estar registrado ANTES dos próximos pedidos,
+          // senão as OS pedidas em seguida não são guardadas.
+          if (caminho === '/api/auth/me') await gravacao;
+          else event.waitUntil(gravacao);
           return r;
         } catch (e) {
           const cache = await caches.open(C_API);

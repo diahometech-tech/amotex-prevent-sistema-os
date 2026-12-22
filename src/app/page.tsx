@@ -1,7 +1,7 @@
 'use client';
 
 import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
-import { buscarCondominiosAtualizados, preCarregarOS, repetirAteAtualizar, salvoEm } from '@/lib/offline-cache';
+import { buscarCondominiosAtualizados, repetirAteAtualizar, salvoEm } from '@/lib/offline-cache';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
@@ -140,7 +140,6 @@ function OsListContent() {
         const data = await osRes.json();
         setOss(data.oss || []);
         setDadosSalvosEm(salvoEm(osRes));
-        if (!salvoEm(osRes) && user?.role === 'tecnico') void preCarregarOS(data.oss || [], user.id);
       } else {
         const data = await osRes.json().catch(() => ({}));
         setError(data.error || 'Não foi possível carregar as ordens de serviço.');
