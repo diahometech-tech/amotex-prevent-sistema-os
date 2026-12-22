@@ -26,9 +26,14 @@ function reais(centavos?: number): string {
   return (centavos / 100).toFixed(2).replace('.', ',');
 }
 
-function dataBr(iso?: string): string {
-  const m = iso?.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+// Coluna DATE chega como texto "AAAA-MM-DD"; TIMESTAMPTZ (criado_em) chega
+// como Date no Postgres e como texto ISO no backend JSON.
+function dataBr(valor?: string | Date): string {
+  if (!valor) return '';
+  const soData = typeof valor === 'string' ? valor.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+  if (soData) return `${soData[3]}/${soData[2]}/${soData[1]}`;
+  const d = new Date(valor);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 }
 
 /** Primeiro contato ativo do papel (o de menor nível). */

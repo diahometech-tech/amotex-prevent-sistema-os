@@ -40,3 +40,11 @@ describe('exportação de condomínios (22/12)', () => {
     expect(ana.sindico_nome).toBe('Maria');
   });
 });
+
+describe('exportação com os tipos do banco de produção', () => {
+  it('aceita criado_em como Date (o Postgres não devolve texto) e usa o dia de São Paulo', () => {
+    // 01/12 às 01h UTC ainda é 30/11 em São Paulo.
+    const c = cond({ nome: 'Do Postgres', criado_em: new Date('2026-12-01T01:00:00Z') as unknown as string });
+    expect(gerarCsvCondominios([c], new Map(), new Map())).toContain(';30/11/2026;');
+  });
+});
