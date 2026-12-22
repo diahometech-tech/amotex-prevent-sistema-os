@@ -136,6 +136,7 @@
             "Preencha o contrato: valor mensal, dia de vencimento, início do contrato, índice de reajuste e preventivas por mês.",
             "No endereço, digite o CEP: o sistema sugere a Região (Centro, Zona Norte, Zona Sul, Zona Leste, Zona Oeste, Grande SP ou Outra). Você pode trocar. A região organiza a rota e o planejamento das preventivas.",
             "Para cadastrar vários de uma vez, use Importar planilha. A planilha aceita as colunas CEP e Região; sem a região, o condomínio novo recebe a sugerida pelo CEP.",
+            "Exportar planilha baixa todos os condomínios do sistema (ativos e inativos) em CSV, nas mesmas colunas da importação, mais bairro, situação, se aguarda revisão, quem cadastrou e quantas OS tem. Dá para conferir no Excel, corrigir e subir de volta por Importar planilha: quem tem CNPJ é atualizado.",
             "Na página do condomínio: Editar, Ver painel, ajustes temporários de valor e as abas Reservatórios, Contatos e Equipamentos.",
             "Em Acesso do síndico ao painel, clique em + Criar acesso. O sistema gera a senha e monta a mensagem pronta: clique em Copiar mensagem e envie ao síndico.",
             "Cliente que saiu: Editar e desmarque Contrato ativo (mantém o histórico). Apagar condomínio é só para cadastro de teste ou feito por engano e pede para digitar o nome.",
