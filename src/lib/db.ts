@@ -199,6 +199,10 @@ export interface Reservatorio {
   condominio_id: string;
   nome_interno: string;
   nome_sensorlog: string;
+  /** Id do canal do Telegram onde a SensorLog avisa este condomínio. Sensores
+   *  de condomínios diferentes repetem nome ("Superior"), então é o par
+   *  canal + nome que identifica o reservatório. */
+  canal_sensorlog?: string | null;
   tipo: 'cisterna' | 'superior' | 'torre';
   // `null` é distinto de ausente: num PATCH parcial, ausente = "não mexe" e
   // null = "limpa o valor". Sem isso não existe como apagar uma capacidade já
@@ -282,6 +286,7 @@ export type EventoAlerta =
   | 'NIVEL_BAIXO'
   | 'NIVEL_CRITICO'
   | 'NIVEL_MUITO_BAIXO'
+  | 'NIVEL_ALTO'
   | 'TENDENCIA_QUEDA_MADRUGADA'
   | 'RECUPEROU'
   | 'SEM_REPORTE';
@@ -292,6 +297,21 @@ export interface Alerta {
   texto_original?: string;
   evento: EventoAlerta;
   classificado_por: 'regra' | 'llm' | 'humano';
+  recebido_em: string;
+}
+
+// Toda mensagem de canal de sensor é guardada, inclusive a que não casa com
+// nenhum reservatório. O par canal_id + message_id impede processar duas vezes.
+export interface SensorMensagem {
+  id: string;
+  canal_id: string;
+  canal_nome?: string;
+  message_id: number;
+  sensor: string;
+  texto: string;
+  /** null = leitura periódica ou texto que a regra não reconheceu. */
+  evento: EventoAlerta | null;
+  reservatorio_id: string | null;
   recebido_em: string;
 }
 
@@ -558,6 +578,13 @@ export interface DbBackend {
   getAlertasByReservatorio(reservatorioId: string): Promise<Alerta[]>;
   insertAlerta(a: Alerta): Promise<void>;
 
+  // Mensagens de sensor
+  /** false = já existia (mesmo canal + message_id). */
+  insertSensorMensagem(m: SensorMensagem): Promise<boolean>;
+  deleteSensorMensagem(id: string): Promise<void>;
+  /** Mais recentes primeiro. */
+  getSensorMensagens(filtro: { canal_id?: string; reservatorio_id?: string | null; limite: number }): Promise<SensorMensagem[]>;
+
   // Playbook
   getPlaybookAtivo(evento: EventoAlerta): Promise<Playbook | null>;
   getPlaybooks(): Promise<Playbook[]>;
@@ -695,6 +722,7 @@ function emptyDB() {
     equipamentos: [] as Equipamento[],
     users: [] as User[],
     alertas: [] as Alerta[],
+    sensor_mensagens: [] as SensorMensagem[],
     playbooks: [] as Playbook[],
     escalonamentos: [] as Escalonamento[],
     oss: [] as OS[],
@@ -973,6 +1001,26 @@ const jsonBackend: DbBackend = {
     const db = readLocalDB();
     db.alertas.unshift(a);
     writeLocalDB(db);
+  },
+
+  async insertSensorMensagem(m) {
+    const db = readLocalDB();
+    if (db.sensor_mensagens.some((x) => x.canal_id === m.canal_id && x.message_id === m.message_id)) return false;
+    db.sensor_mensagens.unshift(m);
+    writeLocalDB(db);
+    return true;
+  },
+  async deleteSensorMensagem(id) {
+    const db = readLocalDB();
+    db.sensor_mensagens = db.sensor_mensagens.filter((x) => x.id !== id);
+    writeLocalDB(db);
+  },
+  async getSensorMensagens({ canal_id, reservatorio_id, limite }) {
+    return readLocalDB().sensor_mensagens
+      .filter((m) => (canal_id === undefined || m.canal_id === canal_id)
+        && (reservatorio_id === undefined || m.reservatorio_id === reservatorio_id))
+      .sort((a, b) => b.recebido_em.localeCompare(a.recebido_em))
+      .slice(0, limite);
   },
 
   async getPlaybookAtivo(evento) {
@@ -1413,6 +1461,7 @@ export class Database {
       condominio_id: data.condominio_id || '',
       nome_interno: data.nome_interno || '',
       nome_sensorlog: data.nome_sensorlog || '',
+      canal_sensorlog: data.canal_sensorlog || null,
       tipo: data.tipo || 'torre',
       capacidade_litros: data.capacidade_litros,
       ultima_mensagem_recebida_em: data.ultima_mensagem_recebida_em,
@@ -1535,14 +1584,24 @@ export class Database {
       texto_original: data.texto_original,
       evento: data.evento || 'NIVEL_BAIXO',
       classificado_por: data.classificado_por || 'regra',
-      recebido_em: new Date().toISOString(),
+      recebido_em: data.recebido_em || new Date().toISOString(),
     };
     await backend().insertAlerta(alerta);
     await this.createAuditLog({
-      entidade: 'alerta', entidade_id: alerta.id, acao: 'RECEBIDO', ator: 'hermes',
+      entidade: 'alerta', entidade_id: alerta.id, acao: 'RECEBIDO', ator: 'sensor',
       detalhe: { evento: alerta.evento, classificado_por: alerta.classificado_por },
     });
     return alerta;
+  }
+
+  // ----- Mensagens de sensor -----
+  static insertSensorMensagem(m: Omit<SensorMensagem, 'id'>) {
+    const mensagem = { id: randomUUID(), ...m };
+    return backend().insertSensorMensagem(mensagem).then((nova) => (nova ? mensagem : null));
+  }
+  static deleteSensorMensagem(id: string) { return backend().deleteSensorMensagem(id); }
+  static getSensorMensagens(filtro: { canal_id?: string; reservatorio_id?: string | null; limite: number }) {
+    return backend().getSensorMensagens(filtro);
   }
 
   // ----- Playbook -----

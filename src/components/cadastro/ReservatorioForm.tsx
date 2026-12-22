@@ -21,6 +21,7 @@ export function ReservatorioForm({
   const [form, setForm] = useState<Partial<Reservatorio>>({
     nome_interno: initial?.nome_interno ?? '',
     nome_sensorlog: initial?.nome_sensorlog ?? '',
+    canal_sensorlog: initial?.canal_sensorlog ?? '',
     tipo: initial?.tipo ?? 'cisterna',
     capacidade_litros: initial?.capacidade_litros ?? undefined,
   });
@@ -49,13 +50,25 @@ export function ReservatorioForm({
       <Field
         label="Nome SensorLog"
         required
-        hint="Precisa ser IDÊNTICO ao nome que a SensorLog usa pra esse reservatório — é assim que o Hermes resolve o alerta"
+        hint="O nome que aparece antes dos dois pontos no aviso da SensorLog, ex.: Superior"
       >
         <Input
           value={form.nome_sensorlog ?? ''}
           onChange={(e) => setForm({ ...form, nome_sensorlog: e.target.value })}
           placeholder="ex.: Caixa 3 (deve ser EXATO)"
           required
+          disabled={busy}
+        />
+      </Field>
+
+      <Field
+        label="ID do canal SensorLog"
+        hint="Canal do Telegram deste condomínio. Aparece no Dashboard quando chega o primeiro aviso"
+      >
+        <Input
+          value={form.canal_sensorlog ?? ''}
+          onChange={(e) => setForm({ ...form, canal_sensorlog: e.target.value })}
+          placeholder="ex.: -1001234567890"
           disabled={busy}
         />
       </Field>
