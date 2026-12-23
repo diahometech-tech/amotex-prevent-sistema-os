@@ -13,7 +13,7 @@ import { TrocarSenhaModal } from './TrocarSenhaModal';
 import { MeuPontoDeSaidaModal } from './MeuPontoDeSaidaModal';
 import { FilaEnvioAviso } from './FilaEnvioAviso';
 import { ProntoSemSinal } from './ProntoSemSinal';
-import { limparDadosOffline, registrarServiceWorker } from '@/lib/offline-cache';
+import { limparDadosOffline, podeSemSinal, registrarServiceWorker } from '@/lib/offline-cache';
 import { listarFila } from '@/lib/fila-envio';
 import { AlertaCorretiva } from './AlertaCorretiva';
 import { AppCelularMenu } from './AppCelularMenu';
@@ -561,7 +561,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <main className="flex-1 min-w-0 flex flex-col">
           <FilaEnvioAviso />
-          {user.role === 'tecnico' && <ProntoSemSinal />}
+          {podeSemSinal(user.role) && <ProntoSemSinal />}
           {children}
         </main>
       </div>

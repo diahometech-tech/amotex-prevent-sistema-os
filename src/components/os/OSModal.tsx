@@ -26,13 +26,17 @@ import { descartarItem, enfileirar, listarFila, ouvirFila } from '@/lib/fila-env
 import { aplicarPendentesNoChecklist, ehIdLocal, pendenciasFinalizacaoComFila, type ChecklistItemView } from '@/lib/fila-regras';
 import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
 import { salvoEm } from '@/lib/offline-cache';
+import { cadastrarOS } from '@/lib/cadastro-sem-sinal';
+import { comPendentes } from '@/lib/cadastros-da-fila';
+import { useCadastrosPendentes } from '@/lib/useCadastrosPendentes';
+import { SeloAguardandoEnvio } from '@/components/ui/SeloAguardandoEnvio';
 import { useFilaEnvio } from '@/lib/useFilaEnvio';
 import { fotoReduzidaDataUrl } from '@/lib/imagem-cliente';
 import { equipamentosObrigatorios, nomeEquipamentoDoItem } from '@/lib/os-finalizacao';
 import { LocalDoCondominio } from '@/components/os/LocalDoCondominio';
 import { ContatosDoCondominio } from '@/components/os/ContatosDoCondominio';
 import { EquipamentoForm, type EquipamentoFormData } from '@/components/cadastro/EquipamentoForm';
-import type { AuditLog, ChecklistItem, Condominio, Contato, Equipamento, Foto, OS } from '@/lib/db';
+import type { AuditLog, ChecklistItem, Condominio, Contato, Equipamento, Foto, OS, UserRole } from '@/lib/db';
 import type { VinculosOS } from '@/lib/os-vinculos';
 import { Icon } from '@/components/ui/Icon';
 import { AcompanharTecnico } from '@/components/mapa/AcompanharTecnico';
@@ -170,6 +174,11 @@ export function OSModal({
           // Finalizou com "Precisa voltar" sem sinal: agora a OS de retorno existe, recarrega os vínculos.
           if (e.tipo === 'finalizar_enviado' && e.item.tipo === 'finalizar' && e.item.precisa_voltar) setRecarga((n) => n + 1);
         }
+        // Esta OS (aberta sem sinal) subiu, ou subiu uma corretiva aberta dentro dela.
+        if (e.tipo === 'os_nova_enviada' && (e.os.id === osId || e.os.os_origem_id === osId)) {
+          if (e.os.id === osId) onChangedRef.current(e.os);
+          setRecarga((n) => n + 1);
+        }
         if (e.tipo === 'mudou' || e.tipo === 'sessao_expirada' || e.item.os_id !== osId) return;
         if (e.tipo === 'checklist_item_enviado') {
           setChecklist((prev) => prev.map((i) => (i.id === e.checklistItem.id ? e.checklistItem : i)));
@@ -296,6 +305,7 @@ export function OSModal({
 
   // Cadastro do parque de máquinas na 1ª vistoria: o técnico cadastra o
   // equipamento aqui mesmo e o item "Inspecionar …" nasce no checklist.
+  const cadastrosPendentes = useCadastrosPendentes();
   const temEquipPendente = fila.some((i) => i.tipo === 'equipamento' && !i.recusado);
   const podeCadastrarEquip = podeEditarEquipamento(user?.role) && campoLiberado && !isClosed;
   const condominioId = os?.condominio_id;
@@ -939,7 +949,7 @@ export function OSModal({
             {os.tipo === 'preventiva' && (
               <CorretivasDaPreventiva
                 os={os}
-                checklist={checklist}
+                checklist={checklistView}
                 corretivas={vinculos?.corretivas ?? []}
                 podeAbrir={podeAbrirOS(user?.role) && os.status !== 'cancelada' && (user?.role !== 'tecnico' || os.tecnico_id === user.id)}
                 podeLinkar={podeVerModulo(user?.role, 'os')}
@@ -954,6 +964,7 @@ export function OSModal({
                   }));
                   setAvisoMsg(aviso ? textoAviso(aviso) : null);
                 }}
+                role={user?.role}
               />
             )}
 
@@ -1109,7 +1120,7 @@ export function OSModal({
                 onFotoEquip={(equipamentoId, momento, file) => uploadFoto(momento, file, equipamentoId)}
                 onRemoverFoto={podeRemoverFoto ? setFotoParaRemover : undefined}
                 podeCadastrarEquip={podeCadastrarEquip}
-                temEquipamentos={temEquipamentos || temEquipPendente ? true : temEquipamentos}
+                temEquipamentos={temEquipamentos || temEquipPendente || cadastrosPendentes.equipamentos.some((e) => e.condominio_id === condominioId) ? true : temEquipamentos}
                 onCadastrarEquip={() => setCadastrandoEquip(true)}
                 onRemoverEquip={setEquipParaRemover}
               />
@@ -1354,6 +1365,7 @@ function CorretivasDaPreventiva({
   podeLinkar,
   tecnicoId,
   onAberta,
+  role,
 }: {
   os: OS;
   checklist: ChecklistItem[];
@@ -1363,7 +1375,11 @@ function CorretivasDaPreventiva({
   podeLinkar: boolean;
   tecnicoId?: string;
   onAberta: (nova: VinculosOS['corretivas'][number], aviso?: ResultadoAviso) => void;
+  role?: UserRole;
 }) {
+  const pendentes = useCadastrosPendentes();
+  const [guardada, setGuardada] = useState(false);
+  const todas = comPendentes<VinculosOS['corretivas'][number]>(corretivas, pendentes.oss.filter((o) => o.os_origem_id === os.id));
   const [aberto, setAberto] = useState(false);
   const [equipamentoId, setEquipamentoId] = useState('');
   const [problema, setProblema] = useState('');
@@ -1379,51 +1395,37 @@ function CorretivasDaPreventiva({
     setSalvando(true);
     setErro('');
     try {
-      const res = await fetch('/api/os', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          condominio_id: os.condominio_id,
+      const r = await cadastrarOS(role, os.condominio_id, {
           tipo: 'corretiva',
           os_origem_id: os.id,
           equipamento_id: equipamentoId || undefined,
           descricao_problema: problema.trim(),
           observacao: `Aberta durante a preventiva #${os.id.slice(0, 6).toUpperCase()}`,
           tecnico_id: euAtendo && tecnicoId ? tecnicoId : undefined,
-        }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.os) {
-        onAberta(
-          {
-            id: data.os.id,
-            status: data.os.status,
-            descricao_problema: data.os.descricao_problema,
-            equipamento_id: data.os.equipamento_id,
-            criado_em: data.os.criado_em,
-          },
-          data.aviso
-        );
+      if (r.ok) {
+        const { id, status, descricao_problema, equipamento_id, criado_em } = r.dado;
+        // Guardada no aparelho aparece pela fila, com o selo "Aguardando envio".
+        if (!r.pendente) onAberta({ id, status, descricao_problema, equipamento_id, criado_em }, r.aviso);
+        setGuardada(r.pendente);
         setAberto(false);
         setProblema('');
         setEquipamentoId('');
       } else {
-        setErro(data.error || 'Não foi possível abrir a corretiva.');
+        setErro(r.erro);
       }
-    } catch {
-      setErro('Sem conexão: a corretiva precisa de rede para ser aberta. Tente de novo quando o sinal voltar.');
     } finally {
       setSalvando(false);
     }
   };
 
-  if (!podeAbrir && corretivas.length === 0) return null;
+  if (!podeAbrir && todas.length === 0) return null;
 
   return (
     <div className="rounded-lg border border-amx-line bg-amx-panel-2 px-3.5 py-3 flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="font-heading text-[11px] font-semibold tracking-wider text-amx-muted">
-          CORRETIVAS ABERTAS NESTA PREVENTIVA{corretivas.length ? ` (${corretivas.length})` : ''}
+          CORRETIVAS ABERTAS NESTA PREVENTIVA{todas.length ? ` (${todas.length})` : ''}
         </p>
         {podeAbrir && !aberto && (
           <Button size="sm" variant="secondary" onClick={() => setAberto(true)}>
@@ -1431,13 +1433,18 @@ function CorretivasDaPreventiva({
           </Button>
         )}
       </div>
-      {corretivas.map((c) => (
+      {guardada && todas.some((c) => pendentes.ids.has(c.id)) && (
+        <p className="text-xs font-semibold text-amx-amber">
+          Corretiva guardada no aparelho. O aviso para a equipe só sai quando o sinal voltar: se for urgente, ligue.
+        </p>
+      )}
+      {todas.map((c) => (
         <a
           key={c.id}
           href={podeLinkar ? `/?os=${c.id}` : undefined}
           className={`text-xs text-white flex items-center gap-2 ${podeLinkar ? 'hover:text-amx-blue-light transition-colors' : ''}`}
         >
-          <Badge tone={c.status === 'finalizada' ? 'success' : 'red'}>{OS_STATUS_LABELS[c.status]}</Badge>
+          {pendentes.ids.has(c.id) ? <SeloAguardandoEnvio /> : <Badge tone={c.status === 'finalizada' ? 'success' : 'red'}>{OS_STATUS_LABELS[c.status]}</Badge>}
           <span>
             #{c.id.slice(0, 6).toUpperCase()} — {c.descricao_problema || 'sem descrição'}
             {c.equipamento_id && (() => {

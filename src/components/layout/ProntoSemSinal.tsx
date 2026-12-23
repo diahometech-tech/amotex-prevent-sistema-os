@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { horaCurta, prepararModoSemSinal, type PreparoSemSinal } from '@/lib/offline-cache';
 
-// Só para o técnico: com sinal, guarda no aparelho todas as OS abertas e mostra
+// Só para quem vai a campo (técnico e gestor no celular): com sinal, guarda no aparelho todas as OS abertas e mostra
 // se já dá para descer para a casa de bombas sem rede.
 export function ProntoSemSinal() {
   const [preparo, setPreparo] = useState<PreparoSemSinal | null>(null);

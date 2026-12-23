@@ -1,6 +1,7 @@
 // Sessão por cookie ASSINADO (HMAC-SHA256) + helpers de senha (bcrypt).
 // O segredo vem de JWT_SECRET (obrigatório em produção). Em dev usa um
 // segredo fixo apenas para conveniência local.
+import { CAMPOS_CONTRATO } from './campos-contrato';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import type { NextRequest } from 'next/server';
@@ -173,11 +174,6 @@ export async function filtrarOSVisiveis<T extends Pick<OS, 'condominio_id' | 'te
 // (gestor e secretária) recebe. Técnico e síndico recebem o cadastro sem eles
 // (antes, GET /api/condominios[/id] e /api/os/[id] entregavam valor, CNPJ e
 // e-mails de cobrança a qualquer sessão autorizada no condomínio).
-const CAMPOS_CONTRATO: (keyof Condominio)[] = [
-  'cnpj', 'razao_social', 'emails_cobranca', 'valor_mensal_centavos', 'dia_vencimento',
-  'contrato_inicio', 'reajuste_indice', 'reajuste_percentual_fixo', 'responsavel_email',
-  'observacoes', 'desativado_em',
-];
 export function condominioParaPapel<T extends Partial<Condominio>>(role: UserRole, c: T): T {
   if (isEscritorio(role)) return c;
   const copia: Partial<Condominio> = { ...c };

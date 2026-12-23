@@ -4,10 +4,12 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Field, Input, Select, Textarea } from '@/components/ui/Form';
-import { MSG_DUPLICADO_BLOQUEADO, MSG_DUPLICADO_CONFIRMAR, acharParecidos, avaliarDuplicado, montarEnderecoComNumero, OBSERVACAO_TECNICO_MAX, type Parecido } from '@/lib/cadastro-tecnico';
+import { MSG_DUPLICADO_BLOQUEADO, MSG_DUPLICADO_CONFIRMAR, acharParecidos, avaliarDuplicado, montarEnderecoComNumero, OBSERVACAO_TECNICO_MAX, prepararCadastroTecnico, type Parecido } from '@/lib/cadastro-tecnico';
 import { obterLocalizacao } from '@/lib/localizacao-cliente';
 import { REGIOES, regiaoPorCep } from '@/lib/regioes';
 import type { Condominio } from '@/lib/db';
+import { cadastrarCondominio } from '@/lib/cadastro-sem-sinal';
+import { useAmxUser } from '@/components/layout/AppShell';
 
 type Existente = Pick<Condominio, 'id' | 'nome'> & Partial<Pick<Condominio, 'endereco' | 'bairro'>>;
 
@@ -25,11 +27,13 @@ export function CadastroRapidoCondominio({
 }: {
   existentes: Existente[];
   nomeInicial?: string;
-  onCriado: (condominio: Condominio) => void;
+  /** `pendente`: sem sinal, ficou guardado no aparelho (já aparece nas listas pela fila). */
+  onCriado: (condominio: Condominio, pendente: boolean) => void;
   /** O técnico viu que o condomínio já estava cadastrado e escolheu o existente. */
   onEscolherExistente: (id: string) => void;
   onCancelar: () => void;
 }) {
+  const user = useAmxUser();
   const [f, setF] = useState({
     nome: nomeInicial, endereco: '', numero: '', bairro: '', cep: '', regiao: '', cidade: 'São Paulo',
     zelador_nome: '', zelador_telefone: '', observacoes: '',
@@ -89,24 +93,18 @@ export function CadastroRapidoCondominio({
     }
     setBusy(true);
     try {
-      const res = await fetch('/api/condominios', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ...f,
-          ...(loc ? { lat: loc.lat, lng: loc.lng } : {}),
-          ...(confirmaNovo ? { confirmar_novo: true } : {}),
-        }),
-      });
-      const dados = await res.json().catch(() => ({}));
-      if (res.ok && dados.condominio) {
-        onCriado(dados.condominio as Condominio);
-        return;
-      }
-      if (res.status === 409 && Array.isArray(dados.parecidos)) setDoServidor(dados.parecidos as Parecido[]);
-      setErro(dados.error || 'Não foi possível cadastrar o condomínio.');
-    } catch {
-      setErro('Sem sinal. O cadastro de condomínio precisa de internet: tente de novo quando o sinal voltar.');
+      const corpo = {
+        ...f,
+        ...(loc ? { lat: loc.lat, lng: loc.lng } : {}),
+        ...(confirmaNovo ? { confirmar_novo: true } : {}),
+      };
+      // Sem sinal o servidor não confere nada na hora: valida aqui com a mesma regra.
+      const prep = prepararCadastroTecnico(corpo, '', new Date().toISOString());
+      if (!prep.ok) return setErro(prep.erro);
+      const r = await cadastrarCondominio(user?.role, corpo);
+      if (r.ok) return onCriado(r.dado, r.pendente);
+      if (Array.isArray(r.resposta.parecidos)) setDoServidor(r.resposta.parecidos as Parecido[]);
+      setErro(r.erro);
     } finally {
       setBusy(false);
     }

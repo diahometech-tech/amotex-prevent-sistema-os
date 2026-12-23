@@ -18,6 +18,28 @@ export const TODOS_OS_PERFIS: UserRole[] = ['admin', 'secretaria', 'tecnico', 's
 
 export const NOVIDADES: Novidade[] = [
   {
+    id: '2026-12-22-cadastrar-sem-sinal-tecnico',
+    data: '2026-12-22',
+    titulo: 'Sem sinal: agora também dá para cadastrar',
+    itens: [
+      'Nova OS, corretiva, condomínio, contato e equipamento podem ser cadastrados sem sinal. Ficam com o selo Aguardando envio e sobem sozinhos.',
+      'Antes de sair, abra o Sistema com sinal e espere aparecer Pronto para usar sem sinal.',
+      'Corretiva aberta sem sinal só avisa a equipe quando o sinal voltar. Se for urgente, ligue.',
+    ],
+    perfis: ['tecnico'],
+  },
+  {
+    id: '2026-12-22-sem-sinal-gestor',
+    data: '2026-12-22',
+    titulo: 'O Sistema agora funciona sem sinal no celular do gestor',
+    itens: [
+      'Abra o Sistema no celular com sinal e espere aparecer Pronto para usar sem sinal. As OS abertas, a rota e os condomínios ficam guardados no aparelho.',
+      'Sem sinal você consulta e também cadastra OS, condomínio, contato e equipamento. Tudo sobe sozinho quando o sinal voltar.',
+      'CNPJ, valores e contrato não ficam guardados no celular: para ver ou editar, precisa de internet. No computador nada fica guardado.',
+    ],
+    perfis: ['admin'],
+  },
+  {
     id: '2026-12-10-pausa-e-cadastro-rapido-tecnico',
     data: '2026-12-10',
     titulo: 'Pausa de almoço e cadastro rápido de condomínio',

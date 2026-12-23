@@ -19,6 +19,13 @@ import { CampoBusca } from '@/components/ui/CampoBusca';
 import { filtrarCondominios } from '@/lib/busca-texto';
 import type { Condominio } from '@/lib/db';
 import { cadastroIncompleto } from '@/lib/cadastro-incompleto';
+import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
+import { SeloAguardandoEnvio } from '@/components/ui/SeloAguardandoEnvio';
+import { cadastrarCondominio } from '@/lib/cadastro-sem-sinal';
+import { comPendentes } from '@/lib/cadastros-da-fila';
+import { ouvirFila } from '@/lib/fila-envio';
+import { salvoEm } from '@/lib/offline-cache';
+import { useCadastrosPendentes } from '@/lib/useCadastrosPendentes';
 
 interface CondominiosResponse {
   condominios?: Condominio[];
@@ -36,7 +43,13 @@ export default function CondominiosPage() {
 function CondominiosContent() {
   const user = useAmxUser();
   const router = useRouter();
-  const [condominios, setCondominios] = useState<Condominio[]>([]);
+  // Do servidor + o que foi cadastrado sem sinal e ainda está na fila.
+  const pendentes = useCadastrosPendentes();
+  const [doServidor, setCondominios] = useState<Condominio[]>([]);
+  const condominios = useMemo(() => comPendentes(doServidor, pendentes.condominios), [doServidor, pendentes]);
+  const [dadosSalvosEm, setDadosSalvosEm] = useState<string | null>(null);
+  // A cópia do aparelho não tem CNPJ nem contrato: não dá para dizer o que falta.
+  const incompleto = (c: Condominio) => !dadosSalvosEm && !pendentes.ids.has(c.id) && cadastroIncompleto(c);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
@@ -56,17 +69,17 @@ function CondominiosContent() {
     return f === 'incompletos' || f === 'revisar' ? f : 'todos';
   });
   const totalRevisar = useMemo(() => condominios.filter((c) => c.pendente_revisao).length, [condominios]);
-  const totalIncompletos = useMemo(() => condominios.filter(cadastroIncompleto).length, [condominios]);
+  const totalIncompletos = useMemo(() => (dadosSalvosEm ? 0 : doServidor.filter(cadastroIncompleto).length), [doServidor, dadosSalvosEm]);
   // Filtra antes de paginar; a página volta para 1 quando o termo muda.
   const filtrados = useMemo(() => {
     const base =
       filtro === 'revisar'
         ? condominios.filter((c) => c.pendente_revisao)
         : filtro === 'incompletos'
-          ? condominios.filter(cadastroIncompleto)
+          ? doServidor.filter(cadastroIncompleto)
           : condominios;
     return filtrarCondominios(base, busca);
-  }, [condominios, busca, filtro]);
+  }, [condominios, doServidor, busca, filtro]);
   const paginacao = usePaginacao(filtrados, { chave: 'condominios', redefinirQuando: `${busca}|${filtro}` });
 
   useEffect(() => {
@@ -84,6 +97,7 @@ function CondominiosContent() {
         }
 
         setCondominios(data.condominios ?? []);
+        setDadosSalvosEm(salvoEm(response));
       } catch {
         setError('Erro ao carregar condomínios');
         setCondominios([]);
@@ -95,29 +109,28 @@ function CondominiosContent() {
     loadCondominios();
   }, [recarregar]);
 
+  // Cadastro guardado que acabou de subir: entra na lista de verdade.
+  useEffect(
+    () =>
+      ouvirFila((e) => {
+        if (e.tipo === 'condominio_enviado') setCondominios((prev) => [...prev.filter((c) => c.id !== e.condominio.id), e.condominio]);
+      }),
+    []
+  );
+
   const handleCreateCondominio = async (data: CondominioFormData) => {
     try {
       setSubmitting(true);
       setSubmitError(null);
 
-      const response = await fetch('/api/condominios', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
-
-      const result: { condominio?: Condominio; error?: string } =
-        await response.json();
-
-      if (!response.ok || result.error) {
-        setSubmitError(result.error || 'Erro ao criar condomínio');
+      const r = await cadastrarCondominio(user?.role, { ...data });
+      if (!r.ok) {
+        setSubmitError(r.erro);
         return;
       }
-
-      setCondominios([...condominios, result.condominio!]);
+      // Guardado no aparelho aparece pela fila, com o selo "Aguardando envio".
+      if (!r.pendente) setCondominios((prev) => [...prev, r.dado]);
       setShowForm(false);
-    } catch {
-      setSubmitError('Erro ao criar condomínio');
     } finally {
       setSubmitting(false);
     }
@@ -156,6 +169,9 @@ function CondominiosContent() {
         )}
       </div>
 
+      <div className="mb-4 empty:hidden">
+        <AvisoDadosSalvos em={dadosSalvosEm} onAtualizar={() => setRecarregar((n) => n + 1)} />
+      </div>
       {error && (
         <div className="mb-4 p-3 bg-amx-red/12 border border-amx-red/30 rounded-lg text-amx-red-hover text-xs font-semibold">
           {error}
@@ -269,10 +285,11 @@ function CondominiosContent() {
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {pendentes.ids.has(condominio.id) && <SeloAguardandoEnvio />}
                     {condominio.pendente_revisao && (
                       <Badge tone="warning">{isEscritorio(user.role) ? 'Novo — revisar' : 'Aguardando revisão'}</Badge>
                     )}
-                    {isEscritorio(user.role) && cadastroIncompleto(condominio) && <Badge tone="warning">Faltam dados</Badge>}
+                    {isEscritorio(user.role) && incompleto(condominio) && <Badge tone="warning">Faltam dados</Badge>}
                     <Badge
                       tone={
                         condominio.monitoramento_ativo ? 'success' : 'neutral'
@@ -304,10 +321,10 @@ function CondominiosContent() {
                   setShowRapido(false);
                   router.push(`/condominios/${id}`);
                 }}
-                onCriado={(c) => {
+                onCriado={(c, pendente) => {
                   // Abre o condomínio novo na aba Contatos (padrão do técnico) para já
                   // cadastrar síndico, zelador ou quem mais responder lá (18/12).
-                  setCondominios((prev) => [c, ...prev]);
+                  if (!pendente) setCondominios((prev) => [c, ...prev]);
                   setShowRapido(false);
                   setBusca('');
                   router.push(`/condominios/${c.id}?novo=1`);

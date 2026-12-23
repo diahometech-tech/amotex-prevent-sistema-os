@@ -4,6 +4,7 @@ import { getSessionFromRequest, canAccessCondominio, podeEditarContatosDoCondomi
 import { isEscritorio, podeEditarContato, podeEditarContatoEmCampo } from '@/lib/roles';
 import { PAPEIS_CONTATO_TECNICO, nivelPadraoDoPapel } from '@/lib/contato-acesso';
 import { telefoneDiscavel } from '@/lib/endereco';
+import { ehIdRepetido, idDoCliente } from '@/lib/id-cliente';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -36,8 +37,22 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if (!podeEditarContato(session.role) && !(await podeEditarContatosDoCondominio(session, id))) {
     return NextResponse.json({ error: 'Você só cadastra contato nos condomínios das suas OS.' }, { status: 403 });
   }
+  // Contato cadastrado sem sinal que já tinha chegado: devolve o mesmo.
+  const jaGravado = async (contatoId: string) => {
+    const contato = (await Database.getContatosByCondominio(id)).find((c) => c.id === contatoId);
+    return contato ? NextResponse.json({ success: true, contato, repetido: true }) : null;
+  };
+  let idNovo: string | undefined;
   try {
     const corpo = await request.json();
+    const idRecebido = idDoCliente(corpo.id);
+    if (idRecebido === null) return NextResponse.json({ error: 'Identificador do envio inválido.' }, { status: 400 });
+    idNovo = idRecebido;
+    if (idNovo) {
+      const ja = await jaGravado(idNovo);
+      if (ja) return ja;
+    }
+    if (!(await Database.getCondominioById(id))) return NextResponse.json({ error: 'Condomínio não encontrado.' }, { status: 404 });
     const { papel, nome } = corpo;
     const { identificador_canal } = corpo;
     let { canal_preferencial, nivel_escalonamento } = corpo;
@@ -58,6 +73,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: 'Preencha papel, nome, canal e nível de escalonamento.' }, { status: 400 });
     }
     const contato = await Database.createContato({
+      id: idNovo,
       condominio_id: id,
       papel,
       nome: typeof nome === 'string' ? nome.trim() : nome,
@@ -71,6 +87,10 @@ export async function POST(request: NextRequest, context: RouteContext) {
     });
     return NextResponse.json({ success: true, contato });
   } catch (e) {
+    if (idNovo && ehIdRepetido(e)) {
+      const ja = await jaGravado(idNovo);
+      if (ja) return ja;
+    }
     console.error('Erro ao criar contato:', e);
     return NextResponse.json({ error: 'Erro interno.' }, { status: 500 });
   }
