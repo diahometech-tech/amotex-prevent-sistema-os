@@ -51,7 +51,7 @@ export interface PreparoSemSinal {
 export const podeSemSinal = (role?: string): boolean => role === 'tecnico' || role === 'admin';
 
 /** Celular ou tablet. O gestor no computador do escritório não guarda nada. */
-function ehCelular(): boolean {
+export function ehCelular(): boolean {
   return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent ?? '') || (/Macintosh/.test(navigator.userAgent ?? '') && navigator.maxTouchPoints > 1);
 }
 
