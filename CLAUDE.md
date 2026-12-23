@@ -152,3 +152,10 @@ Depois de "Estou a caminho", o síndico do condomínio e o escritório veem o t�
 - Se houver Service Worker, restringir escopo — um `sw.js` com escopo `/` já cacheou API e serviu dado velho no projeto original
 - `GET /api/users` tem **dois formatos de resposta** conforme o papel (completo pro admin, `{id, nome}` pro técnico). Qualquer filtro por `papel` no cliente precisa tolerar o campo ausente — já quebrou a lista de técnicos duas vezes.
 - Escala de prioridade tem **duas fontes**: `os.prioridade` (campo manual, 3 níveis, no banco) e `computeOsPrioridade` (escala visual, 4 níveis, com agravantes). Contagem/ordenação exibida ao lado de um badge tem que usar a mesma função do badge, senão diverge silenciosamente.
+
+## Sensores SensorLog — Fase 1 (22/12)
+
+- Entrada: n8n → `POST /api/integracoes/sensor` (header `X-Amotex-Secret`). Regra pura em `src/lib/sensorlog.ts`, gravação em `src/lib/sensor-servico.ts`. Workflow e instalação em `amotex-prevent-infra` (`docs/Sensores.md`).
+- O reservatório é identificado por **canal do Telegram + nome do sensor** (`reservatorio.canal_sensorlog` + `nome_sensorlog`); os nomes se repetem entre condomínios. Vincular o canal é o que o autoriza a gerar aviso.
+- O aviso chega como foto com legenda: usar a legenda ou o texto. Toda mensagem é gravada em `sensor_mensagem` (dedup por canal + message_id); o que a regra não reconhece vai para uma pessoa, nunca é descartado.
+- **Nenhuma OS é aberta sozinha.** O gestor abre pelo Dashboard. OS automática é a Fase 2, depois de observar os dados reais.

@@ -25,12 +25,20 @@ import { NovidadesCard } from '@/components/layout/NovidadesCard';
 interface AlertaResolvido extends Alerta {
   reservatorio: { id: string; nome_interno: string; tipo: string } | null;
   condominio: { id: string; nome: string } | null;
+  os_aberta_id: string | null;
+}
+
+interface SensorSemVinculo {
+  canal_id: string;
+  canal_nome?: string;
+  sensor: string;
 }
 
 const EVENTO_LABELS: Record<EventoAlerta, string> = {
   NIVEL_BAIXO: 'Nível baixo',
   NIVEL_CRITICO: 'Nível crítico',
   NIVEL_MUITO_BAIXO: 'Nível muito baixo',
+  NIVEL_ALTO: 'Nível alto',
   TENDENCIA_QUEDA_MADRUGADA: 'Queda na madrugada',
   RECUPEROU: 'Recuperou',
   SEM_REPORTE: 'Sem reporte',
@@ -40,6 +48,7 @@ const EVENTO_TONE: Record<EventoAlerta, BadgeTone> = {
   NIVEL_BAIXO: 'warning',
   NIVEL_CRITICO: 'red',
   NIVEL_MUITO_BAIXO: 'red',
+  NIVEL_ALTO: 'warning',
   TENDENCIA_QUEDA_MADRUGADA: 'warning',
   RECUPEROU: 'success',
   SEM_REPORTE: 'neutral',
@@ -59,6 +68,8 @@ function DashboardContent() {
   const [oss, setOss] = useState<OS[]>([]);
   const [condominios, setCondominios] = useState<Condominio[]>([]);
   const [alertas, setAlertas] = useState<AlertaResolvido[]>([]);
+  const [semVinculo, setSemVinculo] = useState<SensorSemVinculo[]>([]);
+  const [abrindoId, setAbrindoId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const [error, setError] = useState('');
@@ -97,7 +108,9 @@ function DashboardContent() {
       if (condRes.ok) setCondominios((await condRes.json()).condominios ?? []);
       else falhas.push('condomínios');
       if (alertaRes.ok) {
-        setAlertas((await alertaRes.json()).alertas ?? []);
+        const dados = await alertaRes.json();
+        setAlertas(dados.alertas ?? []);
+        setSemVinculo(dados.sem_vinculo ?? []);
         setCarregadoEm(Date.now());
       } else falhas.push('alertas');
       if (falhas.length > 0) {
@@ -116,6 +129,44 @@ function DashboardContent() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, []);
+
+  // Fase 1 dos sensores: quem decide se o alerta vira OS é o gestor. Corretiva
+  // avisa o plantão e conta o prazo de 3h, por isso pede confirmação.
+  const abrirOsDoAlerta = async (a: AlertaResolvido) => {
+    if (!a.condominio || !a.reservatorio) return;
+    if (!window.confirm(`Abrir corretiva para ${rotuloAlerta(a)}? O plantão será avisado.`)) return;
+    setAbrindoId(a.id);
+    setError('');
+    try {
+      const res = await fetch('/api/os', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          condominio_id: a.condominio.id,
+          tipo: 'corretiva',
+          alerta_id: a.id,
+          descricao_problema: `Alerta do sensor (${a.reservatorio.nome_interno}): ${a.texto_original ?? EVENTO_LABELS[a.evento]}`.slice(0, 1000),
+        }),
+      });
+      if (!res.ok) setError((await res.json().catch(() => null))?.error ?? 'Não foi possível abrir a OS.');
+      await load();
+    } finally {
+      setAbrindoId(null);
+    }
+  };
+
+  // "Abrir OS" só no alerta mais recente de cada reservatório (a lista vem da
+  // mais nova para a mais antiga): se já recuperou, o antigo não reabre nada.
+  const ultimoDoReservatorio = useMemo(() => {
+    const vistos = new Set<string>();
+    const ids = new Set<string>();
+    for (const a of alertas) {
+      if (vistos.has(a.reservatorio_id)) continue;
+      vistos.add(a.reservatorio_id);
+      ids.add(a.id);
+    }
+    return ids;
+  }, [alertas]);
 
   const ossAbertas = useMemo(
     () => oss.filter((o) => o.status !== 'finalizada' && o.status !== 'cancelada'),
@@ -299,14 +350,38 @@ function DashboardContent() {
                       <p className="text-xs text-white mt-1 truncate">
                         {rotuloAlerta(a)}
                       </p>
+                      {a.texto_original && (
+                        <p className="text-[11px] text-amx-muted truncate">{a.texto_original.split('\n')[0]}</p>
+                      )}
                       <p className="text-[11px] text-amx-muted">{formatRecebidoEm(a.recebido_em)}</p>
                     </div>
+                    {a.os_aberta_id ? (
+                      <Button variant="secondary" size="sm" onClick={() => setSelectedOsId(a.os_aberta_id)}>Ver OS</Button>
+                    ) : ultimoDoReservatorio.has(a.id) && deParaResolvido(a) && a.evento !== 'RECUPEROU' && a.evento !== 'SEM_REPORTE' && (
+                      <Button variant="secondary" size="sm" disabled={abrindoId !== null} onClick={() => abrirOsDoAlerta(a)}>
+                        {abrindoId === a.id ? 'Abrindo...' : 'Abrir OS'}
+                      </Button>
+                    )}
                   </div>
                 ))}
               </div>
             )}
           </Card>
         </div>
+
+        {semVinculo.length > 0 && (
+          <Card className="mb-5">
+            <p className="font-heading text-[11px] text-amx-muted uppercase tracking-wider mb-3">Sensores sem vínculo</p>
+            <p className="text-xs text-amx-muted mb-3">Copie o ID do canal para o cadastro do reservatório no condomínio.</p>
+            <div className="space-y-1">
+              {semVinculo.slice(0, 10).map((s) => (
+                <p key={`${s.canal_id}-${s.sensor}`} className="text-xs text-white break-words">
+                  {s.sensor} · {s.canal_nome ?? 'Canal'} · <span className="select-all">{s.canal_id}</span>
+                </p>
+              ))}
+            </div>
+          </Card>
+        )}
 
         {/* ROTA DO DIA */}
         <Card>

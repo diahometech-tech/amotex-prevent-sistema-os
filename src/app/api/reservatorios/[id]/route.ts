@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Database, Reservatorio } from '@/lib/db';
 import { getSessionFromRequest } from '@/lib/auth';
+import { canalValido } from '@/lib/sensorlog';
+import { sensorEmUso } from '@/lib/sensor-servico';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -15,7 +17,12 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'Apenas administradores podem editar reservatórios.' }, { status: 403 });
   }
   try {
-    const { nome_interno, nome_sensorlog, tipo, capacidade_litros } = await request.json();
+    const { nome_interno, nome_sensorlog, tipo, capacidade_litros, canal_sensorlog: canal } = await request.json();
+    // Ausente = não mexe; vazio ou null = desvincula o canal.
+    const canal_sensorlog = canal === undefined ? undefined : String(canal ?? '').trim() || null;
+    if (canal_sensorlog && !canalValido(canal_sensorlog)) {
+      return NextResponse.json({ error: 'O id do canal é um número negativo, como -1001234567890.' }, { status: 400 });
+    }
 
     // PATCH é atualização parcial: campo ausente é permitido, mas campo
     // presente e vazio corromperia o registro — stripUndefined em db.ts só
@@ -44,26 +51,27 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
     if (
       nome_interno === undefined && nome_sensorlog === undefined &&
-      tipo === undefined && capacidade_litros === undefined
+      tipo === undefined && capacidade_litros === undefined && canal_sensorlog === undefined
     ) {
       return NextResponse.json({ error: 'Nenhum campo para atualizar foi enviado.' }, { status: 400 });
     }
 
-    // nome_sensorlog é a chave que resolve um alerta da SensorLog ao
-    // condomínio certo (UNIQUE no schema) — mesma checagem do POST, mas
-    // excluindo o próprio registro da comparação. A validação acima já
-    // garante que, se presente, não chega vazio até aqui (senão a checagem
-    // ficaria falsy e passaria batido, deixando o reservatório sem chave
-    // de resolução de alerta).
-    if (nome_sensorlog !== undefined) {
-      const existente = await Database.getReservatorioByNomeSensorlog(nome_sensorlog);
-      if (existente && existente.id !== id) {
-        return NextResponse.json({ error: 'Já existe um reservatório com esse nome na SensorLog.' }, { status: 409 });
+    // Canal + nome é a chave que resolve um alerta ao condomínio certo — mesma
+    // checagem do POST, excluindo o próprio registro.
+    if (nome_sensorlog !== undefined || canal_sensorlog !== undefined) {
+      const todos = await Database.getReservatorios();
+      const atual = todos.find((r) => r.id === id);
+      if (atual && sensorEmUso(todos, {
+        condominio_id: atual.condominio_id,
+        canal_sensorlog: canal_sensorlog === undefined ? atual.canal_sensorlog : canal_sensorlog,
+        nome_sensorlog: nome_sensorlog ?? atual.nome_sensorlog,
+      }, id)) {
+        return NextResponse.json({ error: 'Já existe um reservatório com esse nome na SensorLog neste canal.' }, { status: 409 });
       }
     }
 
     const reservatorio = await Database.updateReservatorio(id, {
-      nome_interno, nome_sensorlog, tipo, capacidade_litros,
+      nome_interno, nome_sensorlog, tipo, capacidade_litros, canal_sensorlog,
     });
     if (!reservatorio) {
       return NextResponse.json({ error: 'Reservatório não encontrado.' }, { status: 404 });

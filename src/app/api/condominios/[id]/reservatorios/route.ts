@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Database } from '@/lib/db';
 import { getSessionFromRequest, canAccessCondominio } from '@/lib/auth';
 import { podeEditarCondominio, podeVerReservatorios } from '@/lib/roles';
+import { canalValido } from '@/lib/sensorlog';
+import { sensorEmUso } from '@/lib/sensor-servico';
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -25,16 +27,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
     return NextResponse.json({ error: 'Apenas administradores podem cadastrar reservatórios.' }, { status: 403 });
   }
   try {
-    const { nome_interno, nome_sensorlog, tipo, capacidade_litros } = await request.json();
+    const { nome_interno, nome_sensorlog, tipo, capacidade_litros, canal_sensorlog: canal } = await request.json();
+    const canal_sensorlog = String(canal ?? '').trim() || null;
     if (!nome_interno || !nome_sensorlog || !tipo) {
       return NextResponse.json({ error: 'Preencha nome interno, nome na SensorLog e tipo.' }, { status: 400 });
     }
-    const existente = await Database.getReservatorioByNomeSensorlog(nome_sensorlog);
-    if (existente) {
-      return NextResponse.json({ error: 'Já existe um reservatório com esse nome na SensorLog.' }, { status: 409 });
+    if (canal_sensorlog && !canalValido(canal_sensorlog)) {
+      return NextResponse.json({ error: 'O id do canal é um número negativo, como -1001234567890.' }, { status: 400 });
+    }
+    if (sensorEmUso(await Database.getReservatorios(), { condominio_id: id, canal_sensorlog, nome_sensorlog })) {
+      return NextResponse.json({ error: 'Já existe um reservatório com esse nome na SensorLog neste canal.' }, { status: 409 });
     }
     const reservatorio = await Database.createReservatorio({
-      condominio_id: id, nome_interno, nome_sensorlog, tipo, capacidade_litros,
+      condominio_id: id, nome_interno, nome_sensorlog, tipo, capacidade_litros, canal_sensorlog,
     });
     return NextResponse.json({ success: true, reservatorio });
   } catch (e) {

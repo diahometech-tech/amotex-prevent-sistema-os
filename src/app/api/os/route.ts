@@ -6,6 +6,7 @@ import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
 import { notifyN8n } from '@/lib/notify';
 import { avisarCorretiva } from '@/lib/notificacao-corretiva';
 import { criarChecklistInicial } from '@/lib/os-checklist-inicial';
+import { osAbertaDoReservatorio } from '@/lib/sensor-servico';
 import { hojeISO, normalizarDataProgramada } from '@/lib/os-agenda';
 import { ehIdRepetido, idDoCliente } from '@/lib/id-cliente';
 import { horaDeCampoValida } from '@/lib/hora-campo';
@@ -172,8 +173,26 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // OS aberta a partir de um alerta de sensor: só o escritório, o alerta tem
+    // que ser do mesmo condomínio e o reservatório não pode ter outra em aberto.
+    let alerta_id: string | undefined;
+    if (body.alerta_id !== undefined && body.alerta_id !== null && body.alerta_id !== '') {
+      if (isTecnico(session.role)) {
+        return NextResponse.json({ error: 'Só o escritório abre OS a partir de um alerta.' }, { status: 403 });
+      }
+      const alerta = typeof body.alerta_id === 'string' ? await Database.getAlertaById(body.alerta_id) : null;
+      const doCondominio = await Database.getReservatoriosByCondominio(condominio_id);
+      if (!alerta || !doCondominio.some((r) => r.id === alerta.reservatorio_id)) {
+        return NextResponse.json({ error: 'Alerta inválido para este condomínio.' }, { status: 400 });
+      }
+      if (await osAbertaDoReservatorio(alerta.reservatorio_id)) {
+        return NextResponse.json({ error: 'Já existe uma OS aberta para este reservatório.' }, { status: 409 });
+      }
+      alerta_id = alerta.id;
+    }
+
     const os = await Database.createOS({
-      id: idNovo, condominio_id, tipo, prioridade, origem: 'manual', tecnico_id: tecnico_id || undefined, observacao,
+      id: idNovo, condominio_id, tipo, prioridade, origem: 'manual', alerta_id, tecnico_id: tecnico_id || undefined, observacao,
       os_origem_id, equipamento_id,
       canal_abertura: isTecnico(session.role) ? 'tecnico' : 'escritorio',
       data_programada: data_programada ?? undefined,

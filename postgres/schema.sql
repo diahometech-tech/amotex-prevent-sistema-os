@@ -24,7 +24,8 @@ CREATE TABLE IF NOT EXISTS reservatorio (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   condominio_id UUID NOT NULL REFERENCES condominio(id) ON DELETE CASCADE,
   nome_interno TEXT NOT NULL,
-  nome_sensorlog TEXT NOT NULL UNIQUE,
+  nome_sensorlog TEXT NOT NULL,
+  canal_sensorlog TEXT,
   tipo TEXT NOT NULL CHECK (tipo IN ('cisterna', 'superior', 'torre')),
   capacidade_litros INTEGER,
   ultima_mensagem_recebida_em TIMESTAMPTZ
@@ -71,11 +72,27 @@ CREATE TABLE IF NOT EXISTS alerta (
   reservatorio_id UUID NOT NULL REFERENCES reservatorio(id) ON DELETE CASCADE,
   texto_original TEXT,
   evento TEXT NOT NULL CHECK (evento IN (
-    'NIVEL_BAIXO', 'NIVEL_CRITICO', 'NIVEL_MUITO_BAIXO',
+    'NIVEL_BAIXO', 'NIVEL_CRITICO', 'NIVEL_MUITO_BAIXO', 'NIVEL_ALTO',
     'TENDENCIA_QUEDA_MADRUGADA', 'RECUPEROU', 'SEM_REPORTE'
   )),
   classificado_por TEXT NOT NULL CHECK (classificado_por IN ('regra', 'llm', 'humano')),
   recebido_em TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_reservatorio_canal_sensor
+  ON reservatorio (canal_sensorlog, lower(trim(nome_sensorlog))) WHERE canal_sensorlog IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS sensor_mensagem (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  canal_id TEXT NOT NULL,
+  canal_nome TEXT,
+  message_id BIGINT NOT NULL,
+  sensor TEXT NOT NULL,
+  texto TEXT NOT NULL,
+  evento TEXT,
+  reservatorio_id UUID REFERENCES reservatorio(id) ON DELETE SET NULL,
+  recebido_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (canal_id, message_id)
 );
 
 CREATE TABLE IF NOT EXISTS playbook (

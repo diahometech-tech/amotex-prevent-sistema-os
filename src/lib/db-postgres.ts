@@ -5,7 +5,7 @@
 type Pool = InstanceType<typeof import('pg').Pool>;
 import type {
   DbBackend, Condominio, Reservatorio, Contato, Equipamento, User, EventoAlerta,
-  Alerta, Playbook, Escalonamento, OS, OsPosicao, ErroSistema, ChecklistItem, Foto, AuditLog, SessionLog,
+  Alerta, SensorMensagem, Playbook, Escalonamento, OS, OsPosicao, ErroSistema, ChecklistItem, Foto, AuditLog, SessionLog,
   Cobranca, AjusteValor, Reajuste, PlantaoEscala, PushInscricao, RotaDia, PausaTecnico,
 } from './db';
 import { defaultUsers, CONDOMINIO_CAMPOS_CADASTRO } from './db';
@@ -197,6 +197,47 @@ async function runSchemaMigration(): Promise<void> {
     -- Migrações aditivas (banco de produção já existe — CREATE TABLE IF NOT
     -- EXISTS não acrescenta coluna nova em tabela antiga).
     ALTER TABLE os ADD COLUMN IF NOT EXISTS data_programada DATE;
+    -- Sensores (SensorLog): o reservatório é identificado por canal + nome, não
+    -- mais por um nome único no sistema inteiro. O índice só vale para quem já
+    -- tem canal, então cadastro antigo não derruba a migração.
+    ALTER TABLE reservatorio ADD COLUMN IF NOT EXISTS canal_sensorlog TEXT;
+    ALTER TABLE reservatorio DROP CONSTRAINT IF EXISTS reservatorio_nome_sensorlog_key;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_reservatorio_canal_sensor
+      ON reservatorio (canal_sensorlog, lower(trim(nome_sensorlog))) WHERE canal_sensorlog IS NOT NULL;
+    DO $$
+    DECLARE c RECORD;
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid = 'alerta'::regclass AND contype = 'c'
+          AND pg_get_constraintdef(oid) ILIKE '%NIVEL_ALTO%'
+      ) THEN
+        FOR c IN
+          SELECT conname FROM pg_constraint
+          WHERE conrelid = 'alerta'::regclass AND contype = 'c'
+            AND pg_get_constraintdef(oid) ILIKE '%NIVEL_BAIXO%'
+        LOOP
+          EXECUTE format('ALTER TABLE alerta DROP CONSTRAINT %I', c.conname);
+        END LOOP;
+        ALTER TABLE alerta ADD CONSTRAINT alerta_evento_check CHECK (evento IN (
+          'NIVEL_BAIXO', 'NIVEL_CRITICO', 'NIVEL_MUITO_BAIXO', 'NIVEL_ALTO',
+          'TENDENCIA_QUEDA_MADRUGADA', 'RECUPEROU', 'SEM_REPORTE'
+        ));
+      END IF;
+    END $$;
+    CREATE TABLE IF NOT EXISTS sensor_mensagem (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      canal_id TEXT NOT NULL,
+      canal_nome TEXT,
+      message_id BIGINT NOT NULL,
+      sensor TEXT NOT NULL,
+      texto TEXT NOT NULL,
+      evento TEXT,
+      reservatorio_id UUID REFERENCES reservatorio(id) ON DELETE SET NULL,
+      recebido_em TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (canal_id, message_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_sensor_mensagem_recebido ON sensor_mensagem(recebido_em DESC);
     ALTER TABLE os ADD COLUMN IF NOT EXISTS assinatura_zelador_nome TEXT;
     ALTER TABLE os ADD COLUMN IF NOT EXISTS assinatura_zelador_documento TEXT;
     ALTER TABLE os ADD COLUMN IF NOT EXISTS solicitante_nome TEXT;
@@ -566,12 +607,12 @@ export const pgBackend: DbBackend = {
   },
   async insertReservatorio(r) {
     await q(
-      'INSERT INTO reservatorio (id, condominio_id, nome_interno, nome_sensorlog, tipo, capacidade_litros, ultima_mensagem_recebida_em) VALUES ($1,$2,$3,$4,$5,$6,$7)',
-      [r.id, r.condominio_id, r.nome_interno, r.nome_sensorlog, r.tipo, r.capacidade_litros ?? null, r.ultima_mensagem_recebida_em ?? null]
+      'INSERT INTO reservatorio (id, condominio_id, nome_interno, nome_sensorlog, tipo, capacidade_litros, ultima_mensagem_recebida_em, canal_sensorlog) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+      [r.id, r.condominio_id, r.nome_interno, r.nome_sensorlog, r.tipo, r.capacidade_litros ?? null, r.ultima_mensagem_recebida_em ?? null, r.canal_sensorlog ?? null]
     );
   },
   async updateReservatorio(id, updates) {
-    const allowed = ['nome_interno', 'nome_sensorlog', 'tipo', 'capacidade_litros', 'ultima_mensagem_recebida_em'];
+    const allowed = ['nome_interno', 'nome_sensorlog', 'tipo', 'capacidade_litros', 'ultima_mensagem_recebida_em', 'canal_sensorlog'];
     const { sets, vals } = buildSet(allowed, updates);
     if (sets.length === 0) return null;
     vals.push(id);
@@ -761,6 +802,33 @@ export const pgBackend: DbBackend = {
       'INSERT INTO alerta (id, reservatorio_id, texto_original, evento, classificado_por, recebido_em) VALUES ($1,$2,$3,$4,$5,$6)',
       [a.id, a.reservatorio_id, a.texto_original ?? null, a.evento, a.classificado_por, a.recebido_em]
     );
+  },
+
+  // ----- Mensagens de sensor -----
+  async insertSensorMensagem(m) {
+    const { rows } = await q(
+      `INSERT INTO sensor_mensagem (id, canal_id, canal_nome, message_id, sensor, texto, evento, reservatorio_id, recebido_em)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (canal_id, message_id) DO NOTHING RETURNING id`,
+      [m.id, m.canal_id, m.canal_nome ?? null, m.message_id, m.sensor, m.texto, m.evento, m.reservatorio_id, m.recebido_em]
+    );
+    return rows.length > 0;
+  },
+  async deleteSensorMensagem(id) {
+    await q('DELETE FROM sensor_mensagem WHERE id = $1', [id]);
+  },
+  async getSensorMensagens({ canal_id, reservatorio_id, limite }) {
+    const onde: string[] = [];
+    const vals: unknown[] = [];
+    if (canal_id !== undefined) { vals.push(canal_id); onde.push(`canal_id = $${vals.length}`); }
+    if (reservatorio_id === null) onde.push('reservatorio_id IS NULL');
+    else if (reservatorio_id !== undefined) { vals.push(reservatorio_id); onde.push(`reservatorio_id = $${vals.length}`); }
+    vals.push(limite);
+    const { rows } = await q(
+      `SELECT * FROM sensor_mensagem ${onde.length ? `WHERE ${onde.join(' AND ')}` : ''} ORDER BY recebido_em DESC LIMIT $${vals.length}`,
+      vals
+    );
+    // BIGINT chega como string do driver pg.
+    return rows.map((r) => ({ ...r, message_id: Number(r.message_id) })) as SensorMensagem[];
   },
 
   // ----- Playbook -----
