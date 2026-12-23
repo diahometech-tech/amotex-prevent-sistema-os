@@ -1,7 +1,7 @@
 'use client';
 
 import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
-import { buscarCondominiosAtualizados, preCarregarOS, repetirAteAtualizar, salvoEm } from '@/lib/offline-cache';
+import { buscarCondominiosAtualizados, repetirAteAtualizar, salvoEm } from '@/lib/offline-cache';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
@@ -26,6 +26,11 @@ import { Paginacao } from '@/components/ui/Paginacao';
 import { enderecoCompleto, enderecoCurto } from '@/lib/endereco';
 import type { Condominio, OS, OsStatus, OsTipo } from '@/lib/db';
 import { contarIncompletos } from '@/lib/cadastro-incompleto';
+import { cadastrarOS } from '@/lib/cadastro-sem-sinal';
+import { comPendentes } from '@/lib/cadastros-da-fila';
+import { useCadastrosPendentes } from '@/lib/useCadastrosPendentes';
+import { ouvirFila } from '@/lib/fila-envio';
+import { SeloAguardandoEnvio } from '@/components/ui/SeloAguardandoEnvio';
 import { Icon } from '@/components/ui/Icon';
 import { NovidadesCard } from '@/components/layout/NovidadesCard';
 import { ROTULO_AGUARDANDO, ehRetorno, estaAguardando, ordenarAguardando, previsaoVencida, tempoAguardando } from '@/lib/os-retorno';
@@ -77,8 +82,12 @@ function OsListContent() {
   const user = useAmxUser();
   useTick(); // prazo de chegada das corretivas anda sozinho na lista
   const ehTecnico = user?.role === 'tecnico';
-  const [oss, setOss] = useState<OS[]>([]);
-  const [condominios, setCondominios] = useState<Condominio[]>([]);
+  // Do servidor + o que foi cadastrado sem sinal e ainda está na fila.
+  const pendentes = useCadastrosPendentes();
+  const [ossServidor, setOss] = useState<OS[]>([]);
+  const [condominiosServidor, setCondominios] = useState<Condominio[]>([]);
+  const oss = useMemo(() => comPendentes(ossServidor, pendentes.oss), [ossServidor, pendentes]);
+  const condominios = useMemo(() => comPendentes(condominiosServidor, pendentes.condominios), [condominiosServidor, pendentes]);
   const [tecnicos, setTecnicos] = useState<TecnicoLite[]>([]);
   const [loading, setLoading] = useState(true);
   const [dadosSalvosEm, setDadosSalvosEm] = useState<string | null>(null);
@@ -140,7 +149,6 @@ function OsListContent() {
         const data = await osRes.json();
         setOss(data.oss || []);
         setDadosSalvosEm(salvoEm(osRes));
-        if (!salvoEm(osRes) && user?.role === 'tecnico') void preCarregarOS(data.oss || [], user.id);
       } else {
         const data = await osRes.json().catch(() => ({}));
         setError(data.error || 'Não foi possível carregar as ordens de serviço.');
@@ -174,6 +182,20 @@ function OsListContent() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, []);
+
+  // OS ou condomínio guardado que acabou de subir: entra na lista de verdade.
+  useEffect(
+    () =>
+      ouvirFila((e) => {
+        if (e.tipo === 'os_nova_enviada') setOss((prev) => [e.os, ...prev.filter((o) => o.id !== e.os.id)]);
+        // Chegada, a caminho ou finalização que estava guardada: a linha muda sem recarregar.
+        if (e.tipo === 'chegada_enviada' || e.tipo === 'a_caminho_enviado' || e.tipo === 'finalizar_enviado') {
+          setOss((prev) => prev.map((o) => (o.id === e.os.id ? { ...o, ...e.os } : o)));
+        }
+        if (e.tipo === 'condominio_enviado') setCondominios((prev) => [...prev.filter((c) => c.id !== e.condominio.id), e.condominio]);
+      }),
+    []
+  );
 
   const filtradas = useMemo(() => {
     const termo = busca.trim().toLowerCase();
@@ -346,18 +368,18 @@ function OsListContent() {
       {error && (
         <p className="text-xs font-semibold text-amx-red-hover bg-amx-red/10 mx-8 mt-4 rounded-lg px-3 py-2">{error}</p>
       )}
-      {isEscritorio(user?.role) && contarIncompletos(condominios) > 0 && (
+      {isEscritorio(user?.role) && !dadosSalvosEm && contarIncompletos(condominiosServidor) > 0 && (
         <Link
           href="/condominios?filtro=incompletos"
           className="block text-xs font-semibold mx-8 mt-4 rounded-lg px-3 py-2 min-h-[44px] text-amx-amber bg-amx-amber/10 border border-amx-amber/40"
         >
-          {contarIncompletos(condominios) === 1
+          {contarIncompletos(condominiosServidor) === 1
             ? '1 condomínio está com dados faltando no cadastro.'
-            : `${contarIncompletos(condominios)} condomínios estão com dados faltando no cadastro.`}{' '}
+            : `${contarIncompletos(condominiosServidor)} condomínios estão com dados faltando no cadastro.`}{' '}
           Toque para completar.
         </Link>
       )}
-      {avisoCriacao && isEscritorio(user?.role) && (
+      {avisoCriacao && (
         <p
           className={`text-xs font-semibold mx-8 mt-4 rounded-lg px-3 py-2 ${
             avisoCriacao.ok ? 'text-amx-green bg-amx-green/10' : 'text-amx-amber bg-amx-amber/10'
@@ -398,6 +420,7 @@ function OsListContent() {
                 condominioNome={condominioNome(os.condominio_id)}
                 endereco={enderecos.get(os.condominio_id)?.curto}
                 tecnicoNome={tecnicoNome(os.tecnico_id)}
+                pendente={pendentes.ids.has(os.id)}
                 souApoio={ehTecnico && os.tecnico_id !== user?.id && ehApoioDoTecnico(os, user?.id)}
                 onClick={() => setSelectedOsId(os.id)}
               />
@@ -412,12 +435,20 @@ function OsListContent() {
           condominios={condominios}
           tecnicos={tecnicos}
           onClose={() => setShowCreate(false)}
-          onCondominioCriado={(c) => setCondominios((prev) => [...prev, c])}
+          onCondominioCriado={(c, pendente) => {
+            if (!pendente) setCondominios((prev) => [...prev, c]);
+          }}
           onAtualizarCondominios={atualizarCondominios}
-          onCreated={(os, aviso) => {
+          onCreated={(os, aviso, pendente) => {
             setShowCreate(false);
-            setOss((prev) => [os, ...prev]);
-            setAvisoCriacao(aviso ? textoAviso(aviso) : null);
+            if (!pendente) setOss((prev) => [os, ...prev]);
+            setAvisoCriacao(
+              pendente
+                ? { ok: false, texto: `OS guardada no aparelho. Sobe sozinha quando o sinal voltar${os.tipo === 'corretiva' ? ', e só então os técnicos recebem o aviso: se for urgente, ligue' : ''}.` }
+                : aviso && isEscritorio(user?.role)
+                  ? textoAviso(aviso)
+                  : null
+            );
           }}
         />
       </Modal>
@@ -473,6 +504,7 @@ function OsRow({
   endereco,
   tecnicoNome,
   souApoio,
+  pendente,
   onClick,
 }: {
   os: OS;
@@ -480,6 +512,8 @@ function OsRow({
   endereco?: string;
   tecnicoNome?: string;
   souApoio?: boolean;
+  /** Aberta sem sinal, ainda na fila de envio. */
+  pendente?: boolean;
   onClick: () => void;
 }) {
   const prioridade = computeOsPrioridade(os);
@@ -505,6 +539,7 @@ function OsRow({
         <div className="flex items-center gap-2 flex-wrap">
           <p className="text-sm font-semibold text-white truncate">{condominioNome}</p>
           {os.origem === 'hermes_automatica' && <Badge tone="navy"><span className="inline-flex items-center gap-1"><Icon name="sensor" size={12} />Automática</span></Badge>}
+          {pendente && <SeloAguardandoEnvio />}
           {ehRetorno(os) && <Badge tone="info">Retorno</Badge>}
           {souApoio && <Badge tone="info">Apoio</Badge>}
           {ajudaAbertaNaOS(os) && <Badge tone="warning">Pediu ajuda</Badge>}
@@ -581,9 +616,9 @@ function NovaOsForm({
   condominios: Condominio[];
   tecnicos: TecnicoLite[];
   onClose: () => void;
-  onCreated: (os: OS, aviso?: ResultadoAviso) => void;
+  onCreated: (os: OS, aviso?: ResultadoAviso, pendente?: boolean) => void;
   /** Técnico cadastrou um condomínio novo aqui: a lista da tela entra o novo. */
-  onCondominioCriado?: (c: Condominio) => void;
+  onCondominioCriado?: (c: Condominio, pendente: boolean) => void;
   /** Busca a lista de condomínios de novo (botão "Atualizar lista" quando a busca não acha). */
   onAtualizarCondominios?: () => Promise<boolean>;
 }) {
@@ -626,11 +661,7 @@ function NovaOsForm({
     setBusy(true);
     setError('');
     try {
-      const res = await fetch('/api/os', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          condominio_id: condominioId,
+      const r = await cadastrarOS(user?.role, condominioId, {
           tipo,
           prioridade: prioridade || undefined,
           tecnico_id: tecnicoId || undefined,
@@ -644,16 +675,9 @@ function NovaOsForm({
                 descricao_problema: descricaoProblema || undefined,
               }
             : {}),
-        }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.os) {
-        onCreated(data.os, data.aviso);
-      } else {
-        setError(data.error || 'Falha ao criar OS.');
-      }
-    } catch {
-      setError('Erro de conexão.');
+      if (r.ok) onCreated(r.dado, r.aviso, r.pendente);
+      else setError(r.erro);
     } finally {
       setBusy(false);
     }
@@ -672,8 +696,8 @@ function NovaOsForm({
               setCondominioId(id);
               setCadastrando(false);
             }}
-            onCriado={(c) => {
-              onCondominioCriado?.(c);
+            onCriado={(c, pendente) => {
+              onCondominioCriado?.(c, pendente);
               setCondominioId(c.id);
               setCadastrando(false);
             }}

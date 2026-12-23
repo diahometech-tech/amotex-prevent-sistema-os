@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Database } from '@/lib/db';
-import { canAccessCondominio, filtrarOSVisiveis, getSessionFromRequest, osParaPapel, podeVerOS } from '@/lib/auth';
+import { canAccessCondominio, filtrarOSVisiveis, getSessionFromRequest, osParaPapel, podeVerOS, type SessionUser } from '@/lib/auth';
 import { isTecnico, podeAbrirChamado, podeAbrirOS } from '@/lib/roles';
 import { checkRateLimit, recordFailure } from '@/lib/rate-limit';
 import { notifyN8n } from '@/lib/notify';
@@ -8,6 +8,8 @@ import { avisarCorretiva } from '@/lib/notificacao-corretiva';
 import { criarChecklistInicial } from '@/lib/os-checklist-inicial';
 import { osAbertaDoReservatorio } from '@/lib/sensor-servico';
 import { hojeISO, normalizarDataProgramada } from '@/lib/os-agenda';
+import { ehIdRepetido, idDoCliente } from '@/lib/id-cliente';
+import { horaDeCampoValida } from '@/lib/hora-campo';
 
 function textoOpcional(v: unknown): string | undefined {
   return typeof v === 'string' && v.trim() ? v.trim() : undefined;
@@ -77,6 +79,16 @@ async function abrirChamadoDoCondominio(session: { id: string; name: string }, b
   return NextResponse.json({ success: true, os: osParaPapel('sindico', os) });
 }
 
+// OS aberta sem sinal que já tinha chegado: devolve a mesma, sem avisar de novo.
+async function osJaGravada(session: SessionUser, id: string, condominioId: string): Promise<NextResponse | null> {
+  const os = await Database.getOSById(id);
+  if (!os) return null;
+  if (os.condominio_id !== condominioId || !(await podeVerOS(session, os))) {
+    return NextResponse.json({ error: 'Identificador da OS já usado.' }, { status: 409 });
+  }
+  return NextResponse.json({ success: true, os: osParaPapel(session.role, os), repetido: true });
+}
+
 // POST /api/os — cria OS manual. Gestor, secretária ou técnico; o síndico só
 // abre chamado de corretiva do próprio condomínio (abrirChamadoDoCondominio).
 export async function POST(request: NextRequest) {
@@ -84,6 +96,8 @@ export async function POST(request: NextRequest) {
   if (!session || !(podeAbrirOS(session.role) || podeAbrirChamado(session.role))) {
     return NextResponse.json({ error: 'Acesso negado.' }, { status: 403 });
   }
+  let idNovo: string | undefined;
+  let condominioDaOS = '';
   try {
     const body = await request.json();
     if (podeAbrirChamado(session.role)) return await abrirChamadoDoCondominio(session, body ?? {});
@@ -91,6 +105,18 @@ export async function POST(request: NextRequest) {
     if (!condominio_id || (tipo !== 'preventiva' && tipo !== 'corretiva')) {
       return NextResponse.json({ error: 'Informe o condomínio e o tipo da OS.' }, { status: 400 });
     }
+    const idRecebido = idDoCliente(body.id);
+    if (idRecebido === null) return NextResponse.json({ error: 'Identificador do envio inválido.' }, { status: 400 });
+    idNovo = idRecebido;
+    condominioDaOS = String(condominio_id);
+    if (idNovo) {
+      const ja = await osJaGravada(session, idNovo, condominioDaOS);
+      if (ja) return ja;
+    }
+    // Aberta sem sinal: vale a hora em que a pessoa abriu (prazo de chegada e
+    // "Cheguei no local" contam dela), se for plausível.
+    const abertaEm = idNovo ? horaDeCampoValida(body.aberta_em, Date.now()) : null;
+    const diaDaAbertura = hojeISO(abertaEm ? new Date(abertaEm) : undefined);
     // Técnico só abre OS para si mesmo; passar para outro é do escritório.
     if (isTecnico(session.role) && tecnico_id && tecnico_id !== session.id) {
       return NextResponse.json({ error: 'Só o escritório atribui a OS a outro técnico.' }, { status: 403 });
@@ -104,9 +130,9 @@ export async function POST(request: NextRequest) {
     if (data_programada === undefined) {
       return NextResponse.json({ error: 'Data da visita inválida.' }, { status: 400 });
     }
-    if (!data_programada && tipo === 'corretiva') data_programada = hojeISO();
+    if (!data_programada && tipo === 'corretiva') data_programada = diaDaAbertura;
     // Agendar o dia é do escritório: a OS que o técnico abre é sempre de hoje.
-    if (isTecnico(session.role)) data_programada = hojeISO();
+    if (isTecnico(session.role)) data_programada = diaDaAbertura;
 
     // Corretiva aberta de dentro da preventiva (pedido 10): liga à preventiva
     // de origem e, se informado, ao equipamento com defeito. Os dois têm que
@@ -166,13 +192,14 @@ export async function POST(request: NextRequest) {
     }
 
     const os = await Database.createOS({
-      condominio_id, tipo, prioridade, origem: 'manual', alerta_id, tecnico_id: tecnico_id || undefined, observacao,
+      id: idNovo, condominio_id, tipo, prioridade, origem: 'manual', alerta_id, tecnico_id: tecnico_id || undefined, observacao,
       os_origem_id, equipamento_id,
       canal_abertura: isTecnico(session.role) ? 'tecnico' : 'escritorio',
       data_programada: data_programada ?? undefined,
       solicitante_nome: textoOpcional(body.solicitante_nome),
       solicitante_telefone: textoOpcional(body.solicitante_telefone),
       descricao_problema: textoOpcional(body.descricao_problema),
+      ...(abertaEm ? { criado_em: abertaEm } : {}),
     }, session.name);
 
     await criarChecklistInicial(os);
@@ -190,6 +217,10 @@ export async function POST(request: NextRequest) {
     const aviso = tipo === 'corretiva' ? await avisarCorretiva('os_corretiva_aberta', os, { ignorarId: isTecnico(session.role) ? session.id : undefined }) : undefined;
     return NextResponse.json({ success: true, os: osParaPapel(session.role, os), ...(aviso ? { aviso } : {}) });
   } catch (e) {
+    if (idNovo && ehIdRepetido(e)) {
+      const ja = await osJaGravada(session, idNovo, condominioDaOS);
+      if (ja) return ja;
+    }
     console.error('Erro ao criar OS:', e);
     return NextResponse.json({ error: 'Erro interno.' }, { status: 500 });
   }

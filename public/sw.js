@@ -11,8 +11,10 @@
 //  - GET de dados da OS (lista, detalhe, equipamentos, quem sou eu): rede
 //    primeiro, cópia só sem rede, com o cabeçalho X-Offline-Cache: 1 e a hora em
 //    que foi guardada (X-Offline-Salvo-Em) — a tela avisa "mostrando dados salvos".
-//    SÓ para o técnico (papel lido de /api/auth/me): dados de outros perfis
-//    nunca ficam guardados.
+//    SÓ para quem vai a campo (papel lido de /api/auth/me): o técnico, e o gestor
+//    quando usa o celular (a página avisa com o cabeçalho X-Amx-Campo). Do gestor
+//    não ficam guardados contrato, valor, CNPJ nem login de usuários. Secretária e
+//    síndico: nada fica guardado.
 //  - POST/PATCH/DELETE nunca passam por aqui: sem rede falham e a página os põe
 //    na fila (src/lib/fila-envio.ts).
 // `cache: 'no-store'` do fetch da página só desliga o cache HTTP do navegador;
@@ -28,7 +30,21 @@ const C_META = 'amx-meta-' + VERSAO;
 const META_URL = '/__amx_meta';
 const ESPERA_REDE_MS = 4000;
 const MAX_ESTATICOS = 400;
-const PAGINAS_BASE = ['/', '/rotas'];
+const PAGINAS_BASE = ['/', '/rotas', '/condominios', '/condominios/ver'];
+// Mesmos campos de CAMPOS_CONTRATO (src/lib/auth.ts), mais os de usuário.
+const CAMPOS_NAO_GUARDAR = new Set([
+  'cnpj', 'razao_social', 'emails_cobranca', 'valor_mensal_centavos', 'dia_vencimento',
+  'contrato_inicio', 'reajuste_indice', 'reajuste_percentual_fixo', 'responsavel_email',
+  'observacoes', 'desativado_em', 'login', 'telegram_chat_id',
+]);
+
+const vaiACampo = (meta) => !!meta && (meta.role === 'tecnico' || (meta.role === 'admin' && meta.campo === true));
+
+async function semDadosDoEscritorio(resposta) {
+  const texto = await resposta.clone().text();
+  const limpo = JSON.stringify(JSON.parse(texto, (k, v) => (CAMPOS_NAO_GUARDAR.has(k) ? undefined : v)));
+  return new Response(limpo, { status: resposta.status, headers: { 'Content-Type': 'application/json' } });
+}
 
 self.addEventListener('install', (event) => {
   // Guarda as telas principais (melhor esforço; falha de rede não impede instalar).
@@ -76,7 +92,7 @@ async function limparDados() {
 }
 
 // Guarda quem está logado. Usuário diferente do anterior: apaga o que era do outro.
-async function registrarUsuario(resposta) {
+async function registrarUsuario(resposta, emCampo) {
   try {
     const dados = await resposta.clone().json();
     const u = dados && dados.user;
@@ -84,8 +100,9 @@ async function registrarUsuario(resposta) {
     const antes = await papelAtual();
     if (antes && antes.id !== u.id) await limparDados();
     const meta = await caches.open(C_META);
-    await meta.put(META_URL, new Response(JSON.stringify({ id: u.id, role: u.role })));
-    if (u.role !== 'tecnico') await caches.delete(C_API);
+    const novo = { id: u.id, role: u.role, campo: emCampo || (!!antes && antes.id === u.id && antes.campo === true) };
+    await meta.put(META_URL, new Response(JSON.stringify(novo)));
+    if (!vaiACampo(novo)) await caches.delete(C_API);
   } catch (e) {
     // sem JSON: ignora
   }
@@ -111,6 +128,7 @@ function apiGuardavel(caminho) {
     caminho === '/api/condominios' ||
     caminho === '/api/users' ||
     /^\/api\/os\/[^/]+$/.test(caminho) ||
+    (/^\/api\/condominios\/[^/]+$/.test(caminho) && caminho !== '/api/condominios/exportar') ||
     /^\/api\/condominios\/[^/]+\/equipamentos$/.test(caminho)
   );
 }
@@ -146,9 +164,15 @@ async function enxugarEstaticos(cache) {
 
 async function paginaDeReserva(url) {
   const cache = await caches.open(C_PAGINAS);
+  const exata = (await cache.match(url.pathname + url.search)) || (await cache.match(url.pathname, { ignoreSearch: true }));
+  if (exata) return exata;
+  // Condomínio nunca aberto neste aparelho: a tela genérica lê o id do endereço.
+  const m = url.pathname.match(/^\/condominios\/([0-9a-f-]{36})$/);
+  if (m && (await cache.match('/condominios/ver'))) {
+    const novo = url.searchParams.get('novo') === '1' ? '&novo=1' : '';
+    return Response.redirect(`/condominios/ver?id=${m[1]}${novo}`, 302);
+  }
   return (
-    (await cache.match(url.pathname + url.search)) ||
-    (await cache.match(url.pathname, { ignoreSearch: true })) ||
     (await cache.match('/')) ||
     (await cache.match('/rotas'))
   );
@@ -222,38 +246,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Dados da OS: rede primeiro, cópia (só do técnico) sem rede.
+  // Dados da OS: rede primeiro, cópia (só de quem vai a campo) sem rede.
   if (caminho.startsWith('/api/') && apiGuardavel(caminho)) {
     event.respondWith(
       (async () => {
         const rede = fetch(req);
         const guardar = async (r) => {
-          if (caminho === '/api/auth/me') {
-            if (r.ok) await registrarUsuario(r);
-            return;
-          }
           if (!r.ok) return;
+          if (caminho === '/api/auth/me') await registrarUsuario(r, req.headers.get('X-Amx-Campo') === '1');
           const meta = await papelAtual();
-          if (!meta || meta.role !== 'tecnico') return;
+          if (!vaiACampo(meta)) return;
           const cache = await caches.open(C_API);
-          await cache.put(url.pathname + url.search, comMarca(r));
+          await cache.put(url.pathname + url.search, comMarca(meta.role === 'tecnico' || caminho === '/api/auth/me' ? r : await semDadosDoEscritorio(r)));
         };
         try {
           const r = await comEspera(rede, ESPERA_REDE_MS + 1500);
-          event.waitUntil(guardar(r.clone()).catch(() => {}));
-          if (caminho === '/api/auth/me' && r.ok) {
-            // me guarda a própria cópia (só do técnico) depois de registrar o papel.
-            event.waitUntil(
-              (async () => {
-                await registrarUsuario(r.clone());
-                const meta = await papelAtual();
-                if (meta && meta.role === 'tecnico') {
-                  const cache = await caches.open(C_API);
-                  await cache.put(url.pathname, comMarca(r.clone()));
-                }
-              })().catch(() => {})
-            );
-          }
+          const gravacao = guardar(r.clone()).catch(() => {});
+          // Quem é a pessoa precisa estar registrado ANTES dos próximos pedidos,
+          // senão as OS pedidas em seguida não são guardadas.
+          if (caminho === '/api/auth/me') await gravacao;
+          else event.waitUntil(gravacao);
           return r;
         } catch (e) {
           const cache = await caches.open(C_API);

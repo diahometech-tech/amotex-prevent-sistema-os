@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Icon } from '@/components/ui/Icon';
+import { ehCelular, prepararModoSemSinal } from '@/lib/offline-cache';
 
 export interface NovidadeApi {
   id: string;
@@ -10,16 +11,30 @@ export interface NovidadeApi {
   titulo: string;
   itens: string[];
   lida: boolean;
+  acao?: 'preparar-sem-sinal';
+}
+
+// "Agora não" vale até fechar o app: no próximo acesso a janela volta.
+const CHAVE_ADIADAS = 'amx-novidades-adiadas';
+function adiadas(): string[] {
+  try {
+    return JSON.parse(sessionStorage.getItem(CHAVE_ADIADAS) ?? '[]') as string[];
+  } catch {
+    return [];
+  }
 }
 
 // Aviso de novidades em pop-up (janela centralizada) nas telas iniciais:
 // mostra a mais antiga que a pessoa ainda não leu; "Entendi" e o X gravam
 // como lida no servidor e passam para a próxima. Sem novidade nova (ou se a
-// busca falhar) não renderiza nada.
+// busca falhar) não renderiza nada. A novidade com `acao` só abre no celular e
+// traz o botão que faz o processo; só conta como lida depois de concluído.
 export function NovidadesCard() {
   const [naoLidas, setNaoLidas] = useState<NovidadeApi[]>([]);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
+  const [preparo, setPreparo] = useState<'inicio' | 'preparando' | 'pronto'>('inicio');
+  const [guardadas, setGuardadas] = useState(0);
   const botaoRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -27,7 +42,11 @@ export function NovidadesCard() {
     fetch('/api/novidades', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { novidades?: NovidadeApi[] } | null) => {
-        if (vivo && d?.novidades) setNaoLidas(d.novidades.filter((n) => !n.lida));
+        if (vivo && d?.novidades) {
+          const depois = adiadas();
+          const celular = ehCelular();
+          setNaoLidas(d.novidades.filter((n) => !n.lida && !depois.includes(n.id) && (!n.acao || celular)));
+        }
       })
       .catch(() => {});
     return () => {
@@ -47,7 +66,9 @@ export function NovidadesCard() {
   const fecharRef = useRef<() => void>(() => {});
   useEffect(() => {
     fecharRef.current = () => {
-      if (!salvando) void entendi();
+      if (salvando) return;
+      if (atual?.acao && preparo !== 'pronto') agoraNao();
+      else void entendi();
     };
   });
   useEffect(() => {
@@ -76,6 +97,35 @@ export function NovidadesCard() {
     }
   }
 
+  function agoraNao() {
+    if (!atual) return;
+    try {
+      sessionStorage.setItem(CHAVE_ADIADAS, JSON.stringify([...adiadas(), atual.id]));
+    } catch {
+      // sem armazenamento: só volta a aparecer antes
+    }
+    setErro('');
+    setNaoLidas((l) => l.filter((n) => n.id !== atual.id));
+  }
+
+  async function prepararCelular() {
+    setErro('');
+    setPreparo('preparando');
+    const r = await prepararModoSemSinal();
+    if (r && r.guardadas === r.total) {
+      setGuardadas(r.total);
+      setPreparo('pronto');
+      return;
+    }
+    setPreparo('inicio');
+    setErro(
+      r
+        ? `Guardou ${r.guardadas} de ${r.total} OS. Fique onde há sinal e toque de novo.`
+        : 'Não deu para preparar agora. Confira a internet e toque de novo.',
+    );
+  }
+
+  const aPreparar = atual.acao === 'preparar-sem-sinal' && preparo !== 'pronto';
   const [a, m, d] = atual.data.split('-');
 
   return (
@@ -111,18 +161,32 @@ export function NovidadesCard() {
               </li>
             ))}
           </ul>
+          {atual.acao && preparo === 'pronto' && (
+            <p role="status" className="mt-3 rounded-lg border border-amx-line bg-amx-panel px-3 py-2 text-[13.5px] font-semibold text-white">
+              Celular pronto: {guardadas} OS guardadas. Já pode usar sem sinal.
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-amx-line px-4 py-3">
           <button
             ref={botaoRef}
             type="button"
-            onClick={entendi}
-            disabled={salvando}
+            onClick={aPreparar ? prepararCelular : entendi}
+            disabled={salvando || preparo === 'preparando'}
             className="min-h-[44px] px-5 rounded-lg bg-amx-red hover:bg-amx-red-hover text-white text-[14px] font-semibold disabled:opacity-60"
           >
-            Entendi
+            {!aPreparar ? 'Entendi' : preparo === 'preparando' ? 'Preparando…' : 'Preparar este celular'}
           </button>
-          {naoLidas.length > 1 && (
+          {aPreparar && (
+            <button
+              type="button"
+              onClick={agoraNao}
+              className="min-h-[44px] px-2 text-[14px] font-semibold text-amx-muted hover:text-white"
+            >
+              Agora não
+            </button>
+          )}
+          {!aPreparar && naoLidas.length > 1 && (
             <Link href="/ajuda" className="text-[13px] font-semibold text-amx-muted hover:text-white underline">
               Ver todas na Ajuda
             </Link>

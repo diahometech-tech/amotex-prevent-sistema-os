@@ -8,6 +8,14 @@ import { nivelPadraoDoPapel } from '@/lib/contato-acesso';
 import { enviarPushUsuarios } from '@/lib/push';
 import { isEscritorio, podeEditarCondominio } from '@/lib/roles';
 import { validarCadastro } from '@/lib/financeiro/cadastro';
+import { ehIdRepetido, idDoCliente } from '@/lib/id-cliente';
+
+// Condomínio cadastrado sem sinal que já tinha chegado: devolve o mesmo.
+async function condominioJaGravado(session: SessionUser, id: string): Promise<NextResponse | null> {
+  const condominio = await Database.getCondominioById(id);
+  return condominio ? NextResponse.json({ success: true, condominio: condominioParaPapel(session.role, condominio), repetido: true }) : null;
+}
+const ID_INVALIDO = () => NextResponse.json({ error: 'Identificador do envio inválido.' }, { status: 400 });
 
 // GET /api/condominios — lista condomínios. Escritório vê todos; síndico só o
 // próprio; técnico todos (25/11). Campos de contrato só pro escritório.
@@ -47,6 +55,12 @@ export async function GET(request: NextRequest) {
 async function cadastrarComoTecnico(request: NextRequest, session: SessionUser) {
   const lido = await lerCorpoJson(request);
   if (lido.resposta) return lido.resposta;
+  const idNovo = idDoCliente((lido.corpo as { id?: unknown } | null)?.id);
+  if (idNovo === null) return ID_INVALIDO();
+  if (idNovo) {
+    const ja = await condominioJaGravado(session, idNovo);
+    if (ja) return ja;
+  }
   const prep = prepararCadastroTecnico(lido.corpo && typeof lido.corpo === 'object' ? lido.corpo : {}, session.name, new Date().toISOString());
   if (!prep.ok) return NextResponse.json({ error: prep.erro }, { status: 400 });
   const { dados, zelador, confirmarNovo } = prep.valor;
@@ -61,7 +75,7 @@ async function cadastrarComoTecnico(request: NextRequest, session: SessionUser) 
       );
     }
     const limpo = Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== null && v !== undefined));
-    const condominio = await Database.createCondominio(limpo);
+    const condominio = await Database.createCondominio({ ...limpo, id: idNovo });
     await Database.createAuditLog({
       entidade: 'condominio', entidade_id: condominio.id, acao: 'CADASTRO_RAPIDO_TECNICO', ator: session.name,
       detalhe: { confirmou_novo: confirmarNovo, parecidos: parecidos.map((p) => p.nome) },
@@ -90,6 +104,10 @@ async function cadastrarComoTecnico(request: NextRequest, session: SessionUser) 
       .catch(() => {});
     return NextResponse.json({ success: true, condominio: condominioParaPapel(session.role, condominio), zelador_cadastrado: zeladorCadastrado });
   } catch (e) {
+    if (idNovo && ehIdRepetido(e)) {
+      const ja = await condominioJaGravado(session, idNovo);
+      if (ja) return ja;
+    }
     console.error('Erro no cadastro rápido de condomínio:', e);
     return NextResponse.json({ error: 'Erro interno.' }, { status: 500 });
   }
@@ -103,8 +121,16 @@ export async function POST(request: NextRequest) {
   if (!session || !podeEditarCondominio(session.role)) {
     return NextResponse.json({ error: 'Apenas administradores podem cadastrar condomínios.' }, { status: 403 });
   }
+  let idNovo: string | null | undefined;
   try {
-    const { dados, erro } = validarCadastro(await request.json());
+    const corpo = await request.json();
+    idNovo = idDoCliente(corpo?.id);
+    if (idNovo === null) return ID_INVALIDO();
+    if (idNovo) {
+      const ja = await condominioJaGravado(session, idNovo);
+      if (ja) return ja;
+    }
+    const { dados, erro } = validarCadastro(corpo);
     if (erro) return NextResponse.json({ error: erro }, { status: 400 });
     if (!dados.nome) return NextResponse.json({ error: 'Informe o nome do condomínio.' }, { status: 400 });
     // Nome pode repetir (há "Panorama" em bairros diferentes); CNPJ não.
@@ -113,9 +139,13 @@ export async function POST(request: NextRequest) {
       if (outro) return NextResponse.json({ error: `CNPJ já cadastrado em "${outro.nome}".` }, { status: 409 });
     }
     const limpo = Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== null));
-    const condominio = await Database.createCondominio(limpo);
+    const condominio = await Database.createCondominio({ ...limpo, id: idNovo });
     return NextResponse.json({ success: true, condominio });
   } catch (e) {
+    if (idNovo && ehIdRepetido(e)) {
+      const ja = await condominioJaGravado(session, idNovo);
+      if (ja) return ja;
+    }
     console.error('Erro ao criar condomínio:', e);
     return NextResponse.json({ error: 'Erro interno.' }, { status: 500 });
   }

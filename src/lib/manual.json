@@ -222,6 +222,17 @@
           ]
         },
         {
+          "titulo": "Trabalhar sem sinal (no celular)",
+          "passos": [
+            "Antes de sair, abra o Sistema no celular com sinal e espere aparecer no alto da tela \"Pronto para usar sem sinal\". As OS abertas, a rota e os condomínios ficam guardados no aparelho.",
+            "Sem sinal você consulta e também cadastra: Nova OS, corretiva dentro da preventiva, condomínio, contato e equipamento. O cadastro fica com o selo Aguardando envio e sobe sozinho quando o sinal voltar. Não precisa fazer de novo.",
+            "OS aberta sem sinal só avisa os técnicos quando o sinal voltar. Se for urgente, ligue.",
+            "CNPJ, valores e contrato não ficam guardados no celular. Para ver ou editar um cadastro que já existe, precisa de internet.",
+            "Se um envio não for aceito (por exemplo, CNPJ que já existe), aparece uma faixa vermelha com o motivo. Descartar um condomínio descarta também o que foi feito nele sem sinal: a tela mostra a lista antes.",
+            "No computador e no acesso da secretária nada fica guardado: ali o Sistema precisa de internet."
+          ]
+        },
+        {
           "titulo": "Instalar o app e ligar os avisos no celular",
           "passos": [
             "No Android, abra o sistema no Chrome, toque no menu (três pontos) e escolha Instalar app. Se aparecer o botão Instalar o app no menu do sistema, é só tocar nele.",
@@ -531,7 +542,7 @@
             "Antes de cadastrar, procure o condomínio na lista de Condomínios ou no campo Condomínio da Nova OS (por nome ou rua). Não ter OS aberta não quer dizer que o condomínio não está cadastrado.",
             "Enquanto você digita, o sistema mostra Parecidos já cadastrados, mesmo com erro de digitação. Se for um deles, toque em É este e use o que já existe. Se aparecer Muito parecido, o cadastro fica travado: use o existente ou peça ao escritório para cadastrar. Se só aparecer parecido, marque Não é nenhum destes para seguir.",
             "Se estiver na frente do condomínio, toque em Usar minha localização atual: o Waze, a rota e a estimativa de chegada passam a funcionar. Confira se você está mesmo no local.",
-            "Toque em Cadastrar condomínio. Ele fica com o selo Aguardando revisão e o escritório recebe um aviso para completar CNPJ e contrato. Você já pode abrir a OS nele. Precisa de internet: sem sinal, tente de novo quando voltar.",
+            "Toque em Cadastrar condomínio. Ele fica com o selo Aguardando revisão e o escritório recebe um aviso para completar CNPJ e contrato. Você já pode abrir a OS nele. Sem sinal também funciona: ele fica guardado no celular com o selo Aguardando envio e sobe sozinho.",
             "Depois de cadastrado você não altera os dados (só o Como chegar). Se errou algo, avise o escritório."
           ]
         },
@@ -680,13 +691,16 @@
         {
           "titulo": "Trabalhar sem sinal",
           "passos": [
-            "Antes de sair, abra o Sistema com sinal (Wi-Fi ou 4G) pelo menos uma vez no celular e deixe a lista de OS carregar. Assim as suas OS de hoje e de amanhã ficam guardadas no aparelho. Se nunca abriu com sinal naquele celular, não há o que mostrar sem sinal.",
+            "Antes de sair, abra o Sistema com sinal (Wi-Fi ou 4G) e espere aparecer no alto da tela \"Pronto para usar sem sinal\". Nessa hora todas as suas OS abertas, de qualquer data, ficam guardadas no aparelho, mesmo as que você nunca abriu. Se aparecer \"Só X de Y OS guardadas\", fique um pouco mais onde há sinal. Se nunca abriu com sinal naquele celular, não há o que mostrar sem sinal.",
             "Sem sinal, o Sistema abre normalmente e mostra o aviso amarelo \"Sem sinal — mostrando dados salvos às HH:MM\". Quando o sinal voltar, toque em Atualizar (ou espere: a tela se atualiza sozinha).",
-            "Sem sinal você pode: marcar e desmarcar itens do checklist, acrescentar item, cadastrar equipamento, tirar fotos, assinar, tocar em Estou a caminho, Cheguei no local e Finalizar OS.",
+            "Sem sinal você pode: marcar e desmarcar itens do checklist, acrescentar item, tirar fotos, assinar, tocar em Estou a caminho, Cheguei no local e Finalizar OS.",
+            "Também dá para cadastrar sem sinal: Nova OS, corretiva aberta dentro da preventiva, condomínio, contato e equipamento (dentro da OS ou na página do condomínio). Tudo fica com o selo Aguardando envio e já pode ser usado: abra uma OS no condomínio que você acabou de cadastrar, registre a chegada, tire fotos.",
+            "Corretiva aberta sem sinal só avisa a equipe quando o sinal voltar. Se for urgente, ligue. E a OS aberta sem sinal só pode ser finalizada depois que ela subir.",
+            "Se o condomínio cadastrado sem sinal parecer com um que já existe, aparece uma faixa vermelha: toque em É este para usar o que já existe (as OS e os contatos vão junto) ou em É outro, enviar.",
             "O que foi feito sem sinal aparece na hora, com o selo cinza \"aguardando envio\". Na faixa amarela no topo aparece \"N envios aguardando sinal\"; toque nela para ver a lista. Quando o sinal voltar, tudo sobe sozinho, na ordem, e o selo some. Não precisa fazer de novo.",
             "Finalizar OS sem sinal só libera se estiver tudo certo (checklist obrigatório, fotos e assinaturas). A OS fica como \"Finalizada — aguardando envio\" e é a última coisa a subir: o PDF e o aviso ao condomínio saem quando o sinal voltar. A hora da finalização é a hora em que você tocou.",
             "Se o servidor não aceitar algo, aparece uma faixa vermelha com o motivo (por exemplo, \"OS já cancelada\" ou item obrigatório pendente). Leia, corrija e refaça; toque em Descartar para tirar o aviso. Uma finalização recusada volta a deixar a OS aberta para você finalizar de novo.",
-            "Não saia do Sistema (Sair) com envios aguardando: eles ficam no aparelho, mas só sobem depois que você entrar de novo com sinal. Abrir corretiva, assumir OS, trocar contatos e remover foto ainda precisam de sinal."
+            "Não saia do Sistema (Sair) com envios aguardando: eles ficam no aparelho, mas só sobem depois que você entrar de novo com sinal. Assumir OS, corrigir contato, equipamento ou condomínio já cadastrado, pedir ajuda e remover foto ainda precisam de sinal."
           ]
         },
         {

@@ -1406,7 +1406,7 @@ export class Database {
     }
     const condominio: Condominio = {
       ...cadastro,
-      id: randomUUID(),
+      id: data.id ?? randomUUID(),
       nome: data.nome || '',
       endereco: data.endereco,
       administradora: data.administradora,
@@ -1481,7 +1481,7 @@ export class Database {
 
   static async createContato(data: Partial<Contato>): Promise<Contato> {
     const contato: Contato = {
-      id: randomUUID(),
+      id: data.id ?? randomUUID(),
       condominio_id: data.condominio_id || '',
       papel: data.papel || 'zelador',
       nome: data.nome || '',
@@ -1648,7 +1648,7 @@ export class Database {
 
   static async createOS(data: Partial<OS>, ator?: string): Promise<OS> {
     const os: OS = {
-      id: randomUUID(),
+      id: data.id ?? randomUUID(),
       condominio_id: data.condominio_id || '',
       tipo: data.tipo || 'preventiva',
       origem: data.origem || 'manual',
@@ -1671,7 +1671,7 @@ export class Database {
       ...(data.aguardando_desde ? { aguardando_desde: data.aguardando_desde } : {}),
       ...(data.previsao_retorno ? { previsao_retorno: data.previsao_retorno } : {}),
       ...(data.retorno_equipamentos?.length ? { retorno_equipamentos: data.retorno_equipamentos } : {}),
-      criado_em: new Date().toISOString(),
+      criado_em: data.criado_em ?? new Date().toISOString(),
     };
     await backend().insertOS(os);
     await this.createAuditLog({
