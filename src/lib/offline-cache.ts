@@ -1,5 +1,6 @@
 // Ponte entre a página e o service worker (public/sw.js) para o modo sem sinal.
 // Só no navegador.
+import type { Condominio, Equipamento } from './db';
 
 /** Resposta vinda da cópia guardada (sem rede)? Devolve a hora em que foi guardada (ISO) ou null. */
 export function salvoEm(res: Response): string | null {
@@ -43,8 +44,22 @@ export interface PreparoSemSinal {
   guardadas: number;
 }
 
+/**
+ * Quem trabalha sem sinal: técnico e gestor. Secretária fica no escritório: não
+ * guarda dados no aparelho.
+ */
+export const podeSemSinal = (role?: string): boolean => role === 'tecnico' || role === 'admin';
+
+/** Celular ou tablet. O gestor no computador do escritório não guarda nada. */
+function ehCelular(): boolean {
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent ?? '') || (/Macintosh/.test(navigator.userAgent ?? '') && navigator.maxTouchPoints > 1);
+}
+
 const INTERVALO_PREPARO_MS = 10 * 60_000;
-const MAX_OS_GUARDADAS = 100;
+const INTERVALO_MUITAS_OS_MS = 30 * 60_000; // gestor: a lista é a da empresa toda
+const MUITAS_OS = 40;
+const PEDIDOS_JUNTOS = 4;
+const MAX_OS_GUARDADAS = 150;
 
 let ultimoPreparo: PreparoSemSinal | null = null;
 let preparando: Promise<PreparoSemSinal | null> | null = null;
@@ -73,8 +88,11 @@ async function preparar(): Promise<PreparoSemSinal | null> {
   if (!(await aguardarControle())) return null;
   try {
     // Sem a cópia de /api/auth/me o app nem abre sem sinal.
-    const me = await fetch('/api/auth/me', { cache: 'no-store' });
-    if (!me.ok || salvoEm(me) || (await me.json()).user?.role !== 'tecnico') return null;
+    const celular = ehCelular();
+    const me = await fetch('/api/auth/me', { cache: 'no-store', ...(celular ? { headers: { 'X-Amx-Campo': '1' } } : {}) });
+    if (!me.ok || salvoEm(me)) return null;
+    const role = (await me.json()).user?.role;
+    if (role !== 'tecnico' && !(role === 'admin' && celular)) return null;
 
     const lista = await fetch('/api/os', { cache: 'no-store' });
     if (!lista.ok || salvoEm(lista)) return null;
@@ -85,7 +103,7 @@ async function preparar(): Promise<PreparoSemSinal | null> {
       .slice(0, MAX_OS_GUARDADAS);
 
     const reg = await navigator.serviceWorker.getRegistration();
-    reg?.active?.postMessage({ tipo: 'aquecer', urls: ['/', '/rotas'] });
+    reg?.active?.postMessage({ tipo: 'aquecer', urls: ['/', '/rotas', '/condominios', '/condominios/ver'] });
     // Pede ao aparelho para não apagar os dados quando faltar espaço.
     void navigator.storage?.persist?.().catch(() => {});
 
@@ -93,15 +111,26 @@ async function preparar(): Promise<PreparoSemSinal | null> {
       const r = await fetch(url, { cache: 'no-store' });
       return r.ok && !salvoEm(r);
     };
-    await Promise.all([guardar('/api/condominios'), guardar('/api/users')]);
-    const equipamentos = new Set<string>();
+    const condominios = await fetch('/api/condominios', { cache: 'no-store' });
+    await guardar('/api/users');
     let guardadas = 0;
-    for (const o of abertas) {
-      if (await guardar(`/api/os/${o.id}`)) guardadas++;
-      if (!equipamentos.has(o.condominio_id)) {
+    const equipamentos = new Set<string>();
+    const espera = [...abertas];
+    const trabalhar = async () => {
+      for (let o = espera.shift(); o; o = espera.shift()) {
+        if (await guardar(`/api/os/${o.id}`)) guardadas++;
+        if (equipamentos.has(o.condominio_id)) continue;
         equipamentos.add(o.condominio_id);
         await guardar(`/api/condominios/${o.condominio_id}/equipamentos`);
+        // Página do condomínio com os contatos.
+        await guardar(`/api/condominios/${o.condominio_id}`);
       }
+    };
+    await Promise.all(Array.from({ length: PEDIDOS_JUNTOS }, trabalhar));
+    // Os outros condomínios (contatos e equipamentos) vêm depois, sem segurar o "Pronto".
+    if (condominios.ok && !salvoEm(condominios)) {
+      const ids = (((await condominios.json()).condominios as { id: string }[] | undefined) ?? []).map((c) => c.id);
+      void guardarOutrosCondominios(ids.filter((id) => !equipamentos.has(id)));
     }
     return { em: new Date().toISOString(), total: abertas.length, guardadas };
   } catch {
@@ -109,8 +138,32 @@ async function preparar(): Promise<PreparoSemSinal | null> {
   }
 }
 
+const VALIDADE_CONDOMINIO_MS = 6 * 60 * 60_000;
+
+/** Página de cada condomínio sem OS aberta: de novo só quando a cópia passa de 6 horas. */
+async function guardarOutrosCondominios(ids: string[]): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  try {
+    const cache = await caches.open('amx-api-v1'); // C_API de public/sw.js
+    const espera = [...ids];
+    const trabalhar = async () => {
+      for (let id = espera.shift(); id; id = espera.shift()) {
+        const url = `/api/condominios/${id}`;
+        const copia = await cache.match(url);
+        const em = copia ? Date.parse(salvoEm(copia) ?? '') : NaN;
+        if (Date.now() - em < VALIDADE_CONDOMINIO_MS) continue;
+        const r = await fetch(url, { cache: 'no-store' });
+        if (salvoEm(r)) return; // perdeu o sinal
+      }
+    };
+    await Promise.all(Array.from({ length: PEDIDOS_JUNTOS }, trabalhar));
+  } catch {
+    // perdeu o sinal: continua no próximo preparo
+  }
+}
+
 /**
- * Com sinal, guarda no aparelho tudo o que o técnico precisa para trabalhar sem
+ * Com sinal, guarda no aparelho tudo o que o técnico (ou o gestor em campo) precisa para trabalhar sem
  * rede: quem ele é, a lista, TODAS as OS abertas (de qualquer data, mesmo sem
  * ter aberto cada uma) e os equipamentos. Repete no máximo a cada 10 minutos.
  * Devolve o último preparo que deu certo, ou null.
@@ -119,7 +172,8 @@ export function prepararModoSemSinal(): Promise<PreparoSemSinal | null> {
   if (preparando) return preparando;
   if (typeof navigator === 'undefined' || navigator.onLine === false) return Promise.resolve(ultimoPreparo);
   const completo = ultimoPreparo && ultimoPreparo.guardadas === ultimoPreparo.total;
-  if (completo && Date.now() - Date.parse(ultimoPreparo!.em) < INTERVALO_PREPARO_MS) return Promise.resolve(ultimoPreparo);
+  const intervalo = ultimoPreparo && ultimoPreparo.total > MUITAS_OS ? INTERVALO_MUITAS_OS_MS : INTERVALO_PREPARO_MS;
+  if (completo && Date.now() - Date.parse(ultimoPreparo!.em) < intervalo) return Promise.resolve(ultimoPreparo);
   preparando = preparar()
     .then((r) => (r ? (ultimoPreparo = r) : ultimoPreparo))
     .finally(() => {
@@ -152,4 +206,21 @@ export function repetirAteAtualizar(tentar: () => Promise<boolean>): void {
       if (await tentar()) return;
     }
   })();
+}
+
+/** Condomínio nunca aberto neste aparelho: sai da lista e dos equipamentos guardados. */
+export async function condominioDaListaGuardada(
+  id: string
+): Promise<{ condominio: Condominio; equipamentos: Equipamento[]; em: string | null } | null> {
+  try {
+    const lista = await fetch('/api/condominios', { cache: 'no-store' });
+    if (!lista.ok) return null;
+    const condominio = ((await lista.json()).condominios as Condominio[] | undefined)?.find((c) => c.id === id);
+    if (!condominio) return null;
+    const eq = await fetch(`/api/condominios/${id}/equipamentos`, { cache: 'no-store' }).catch(() => null);
+    const equipamentos = eq?.ok ? (((await eq.json()).equipamentos as Equipamento[] | undefined) ?? []) : [];
+    return { condominio, equipamentos, em: salvoEm(lista) ?? new Date().toISOString() };
+  } catch {
+    return null;
+  }
 }

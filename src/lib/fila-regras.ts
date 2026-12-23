@@ -25,7 +25,39 @@ export const idEnvioChecklistItem = (osId: string, itemId: string) => `checklist
 export function referenciasLocais(item: ItemFila): string[] {
   if (item.tipo === 'foto') return ehIdLocal(item.equipamento_id) ? [item.equipamento_id as string] : [];
   if (item.tipo === 'checklist_item') return ehIdLocal(item.item_id) ? [item.item_id] : [];
+  if (item.tipo === 'os_nova') {
+    const eq = item.corpo.equipamento_id;
+    return typeof eq === 'string' && ehIdLocal(eq) ? [eq] : [];
+  }
   return [];
+}
+
+/** `item` só pode subir depois de `pai`: OS ou condomínio criados no aparelho e ainda na fila. */
+export function dependeDe(item: ItemFila, pai: ItemFila): boolean {
+  if (item.id === pai.id) return false;
+  if (pai.tipo === 'condominio') return 'condominio_id' in item && item.condominio_id === pai.condominio_id;
+  if (pai.tipo === 'os_nova') {
+    return item.os_id === pai.os_id || (item.tipo === 'os_nova' && item.corpo.os_origem_id === pai.os_id);
+  }
+  return false;
+}
+
+/** Tudo que só faz sentido se `pai` subir, direto ou por tabela (condomínio > OS > foto). */
+export function dependentes(pai: ItemFila, fila: ItemFila[]): ItemFila[] {
+  const saida = new Map<string, ItemFila>();
+  const juntar = (p: ItemFila) => {
+    for (const i of fila) {
+      if (i.id === pai.id || saida.has(i.id) || !dependeDe(i, p)) continue;
+      saida.set(i.id, i);
+      juntar(i);
+    }
+  };
+  juntar(pai);
+  return [...saida.values()];
+}
+
+export function paiPendente(item: ItemFila, fila: ItemFila[]): ItemFila | undefined {
+  return fila.find((p) => dependeDe(item, p));
 }
 
 /** Item com os ids provisórios trocados pelos reais; null se nada mudou. */
@@ -35,6 +67,9 @@ export function trocarIdsLocais(item: ItemFila, mapa: Record<string, string>): I
   }
   if (item.tipo === 'checklist_item' && mapa[item.item_id]) {
     return { ...item, item_id: mapa[item.item_id] };
+  }
+  if (item.tipo === 'os_nova' && typeof item.corpo.equipamento_id === 'string' && mapa[item.corpo.equipamento_id]) {
+    return { ...item, corpo: { ...item.corpo, equipamento_id: mapa[item.corpo.equipamento_id] } };
   }
   return null;
 }
@@ -155,7 +190,7 @@ export function pendenciasFinalizacaoComFila({
   const assinatura = (papel: 'tecnico' | 'zelador') =>
     ativos.flatMap((i) => (i.tipo === 'assinatura' && i.papel === papel ? [i] : []))[0];
   const zelador = assinatura('zelador');
-  return pendenciasFinalizacao({
+  const faltando = pendenciasFinalizacao({
     os: {
       ...os,
       assinatura_tecnico_url: os.assinatura_tecnico_url || assinatura('tecnico')?.data,
@@ -165,12 +200,22 @@ export function pendenciasFinalizacaoComFila({
     checklist: aplicarPendentesNoChecklist(checklist, fila, os),
     fotos: [...fotos, ...ativos.flatMap((i) => (i.tipo === 'foto' ? [{ momento: i.momento, equipamento_id: i.equipamento_id }] : []))],
   });
+  // OS aberta sem sinal: o checklist padrão nasce no servidor. Finalizar antes
+  // disso seria recusado depois, com o técnico já longe do condomínio.
+  const novaNaFila = fila.some((i) => i.tipo === 'os_nova' && i.os_id === os.id);
+  return novaNaFila ? [...faltando, 'Esta OS ainda não subiu: finalize quando o sinal voltar'] : faltando;
 }
 
 // ---------- texto da lista de envios ----------
 export function rotuloItemFila(item: ItemFila): string {
   const os = `OS #${item.os_id.slice(0, 6).toUpperCase()}`;
   switch (item.tipo) {
+    case 'os_nova':
+      return `Nova ${String(item.corpo.tipo ?? 'OS')} — ${os}`;
+    case 'condominio':
+      return `Condomínio novo: ${String(item.corpo.nome ?? '')}`;
+    case 'contato':
+      return `Contato: ${String(item.corpo.nome ?? '')}`;
     case 'foto':
       return `Foto ${item.momento === 'antes' ? 'antes' : 'depois'} — ${os}`;
     case 'assinatura':

@@ -43,25 +43,73 @@
 //   se recusar (ex.: checklist obrigatório pendente), a finalização fica
 //   marcada como recusada, com o motivo, e a tela avisa o técnico.
 //
+// - OS nova, condomínio novo e contato novo (22/12): o celular cria o id
+//   definitivo (UUID), então o que depende deles já aponta para o id certo e o
+//   reenvio não duplica. Enquanto o "pai" não sobe, os dependentes esperam
+//   (paiPendente em src/lib/fila-regras.ts). Condomínio recusado por já existir
+//   um parecido guarda a lista para a pessoa decidir na faixa de envios.
+//
 // Se o IndexedDB não estiver disponível (aba anônima de alguns navegadores),
 // a fila funciona só em memória: ainda reenvia enquanto a aba estiver aberta.
-import type { ChecklistItem, Equipamento, Foto, OS } from './db';
+import type { ChecklistItem, Condominio, Contato, Equipamento, Foto, OS } from './db';
 import type { PrecisaVoltar } from './os-retorno';
 import type { Localizacao } from './localizacao';
 import type { EstadoPausaApi } from './pausa';
 import { corpoComLocalizacao } from './localizacao-cliente';
+import { esquecerCopiaLocal } from './copia-local';
 import {
+  dependentes,
   dependentesDeIdsLocais,
   idEnvioChecklistItem,
   idEquipamentoLocal,
   idItemLocal,
   idsLocaisGerados,
+  paiPendente,
   ordenarParaEnvio,
   referenciasLocais,
   trocarIdsLocais,
 } from './fila-regras';
 
 export type ItemFila =
+  | {
+      id: string;
+      tipo: 'os_nova';
+      // Id definitivo da OS, criado no aparelho.
+      os_id: string;
+      condominio_id: string;
+      corpo: Record<string, unknown>;
+      criado_em: string;
+      tentativas: number;
+      erro?: string;
+      recusado?: boolean;
+    }
+  | {
+      id: string;
+      tipo: 'condominio';
+      os_id: string; // sempre vazio
+      // Id definitivo do condomínio, criado no aparelho.
+      condominio_id: string;
+      corpo: Record<string, unknown>;
+      /** Recusado por já existir parecido: a pessoa escolhe usar um destes ou confirma que é outro. */
+      parecidos?: { id: string; nome: string }[];
+      bloqueado?: boolean;
+      criado_em: string;
+      tentativas: number;
+      erro?: string;
+      recusado?: boolean;
+    }
+  | {
+      // `id` = id definitivo do contato.
+      id: string;
+      tipo: 'contato';
+      os_id: string; // sempre vazio
+      condominio_id: string;
+      corpo: Record<string, unknown>;
+      criado_em: string;
+      tentativas: number;
+      erro?: string;
+      recusado?: boolean;
+    }
   | {
       id: string;
       tipo: 'foto';
@@ -193,6 +241,9 @@ export type EventoFila =
   | { tipo: 'checklist_novo_enviado'; item: ItemFila; checklistItem: ChecklistItem }
   | { tipo: 'equipamento_enviado'; item: ItemFila; equipamento: Equipamento; checklistItem?: ChecklistItem }
   | { tipo: 'finalizar_enviado'; item: ItemFila; os: OS }
+  | { tipo: 'os_nova_enviada'; item: ItemFila; os: OS }
+  | { tipo: 'condominio_enviado'; item: ItemFila; condominio: Condominio }
+  | { tipo: 'contato_enviado'; item: ItemFila; contato: Contato }
   | { tipo: 'pausa_enviada'; item: ItemFila; estado: EstadoPausaApi }
   | { tipo: 'sessao_expirada' };
 
@@ -268,7 +319,7 @@ async function aindaIgual(item: ItemFila): Promise<boolean> {
   return !!atual && atual.criado_em === item.criado_em;
 }
 
-async function atualizar(item: ItemFila, patch: Partial<Pick<ItemFila, 'tentativas' | 'erro' | 'recusado'>>) {
+async function atualizar(item: ItemFila, patch: Partial<Pick<ItemFila, 'tentativas' | 'erro' | 'recusado'>> & { parecidos?: { id: string; nome: string }[]; bloqueado?: boolean }) {
   if (await aindaIgual(item)) await gravar({ ...item, ...patch } as ItemFila);
 }
 
@@ -301,7 +352,7 @@ export function ouvirFila(fn: (e: EventoFila) => void): () => void {
   };
 }
 
-function novoId(): string {
+export function novoId(): string {
   try {
     return crypto.randomUUID();
   } catch {
@@ -309,7 +360,15 @@ function novoId(): string {
   }
 }
 
+/** Cadastros que podem ir direto ou pela fila (criarOuGuardar). */
+export type NovoCadastro =
+  | { tipo: 'os_nova'; os_id: string; condominio_id: string; corpo: Record<string, unknown> }
+  | { tipo: 'condominio'; condominio_id: string; corpo: Record<string, unknown> }
+  | { tipo: 'contato'; id: string; condominio_id: string; corpo: Record<string, unknown> }
+  | { tipo: 'equipamento'; id: string; os_id: string; condominio_id: string; corpo: Record<string, unknown> };
+
 type NovoItem =
+  | NovoCadastro
   | { tipo: 'foto'; os_id: string; momento: 'antes' | 'depois'; equipamento_id?: string; data: string }
   | { tipo: 'assinatura'; os_id: string; papel: 'tecnico' | 'zelador'; data: string; nome?: string; documento?: string; localizacao?: Localizacao }
   | { tipo: 'chegada'; os_id: string; entrada_em: string; localizacao?: Localizacao }
@@ -322,13 +381,28 @@ type NovoItem =
 
 /** Guarda no aparelho e já tenta mandar. Devolve o item gravado. */
 export async function enfileirar(novo: NovoItem): Promise<ItemFila> {
+  const item = montarItem(novo);
+  await gravar(item);
+  emitir({ tipo: 'mudou' });
+  void processarFila();
+  return item;
+}
+
+function montarItem(novo: NovoItem): ItemFila {
   const base = { criado_em: new Date().toISOString(), tentativas: 0 };
-  const item: ItemFila = (() => {
+  return (() => {
     switch (novo.tipo) {
       case 'foto':
       case 'checklist_novo':
-      case 'equipamento':
         return { ...novo, ...base, id: novoId() };
+      case 'equipamento':
+        return { ...novo, ...base, id: 'id' in novo ? novo.id : novoId() };
+      case 'os_nova':
+        return { ...novo, ...base, id: `os-${novo.os_id}` };
+      case 'condominio':
+        return { ...novo, ...base, os_id: '', id: `condominio-${novo.condominio_id}` };
+      case 'contato':
+        return { ...novo, ...base, os_id: '' };
       case 'pausa':
         return { ...novo, ...base, os_id: '', id: novoId() };
       case 'chegada':
@@ -344,15 +418,68 @@ export async function enfileirar(novo: NovoItem): Promise<ItemFila> {
         return { ...novo, ...base, id: `assinatura-${novo.os_id}-${novo.papel}` };
     }
   })();
-  await gravar(item);
-  emitir({ tipo: 'mudou' });
-  void processarFila();
-  return item;
 }
 
+export type ResultadoCadastro =
+  | { guardado: true; item: ItemFila }
+  | { guardado: false; ok: boolean; status: number; json: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/**
+ * Cadastro novo: manda direto se houver sinal; sem resposta (ou se depende de
+ * algo que ainda está na fila), guarda no aparelho. O id é o mesmo nos dois
+ * caminhos: se o pedido chegou e só a resposta se perdeu, a fila não duplica.
+ */
+export async function criarOuGuardar(
+  novo: NovoCadastro,
+  { usarFila = true, corpoGuardado, ms = 15_000 }: { usarFila?: boolean; /** Corpo a enviar se for pela fila (ex.: com a hora do toque). */ corpoGuardado?: Record<string, unknown>; ms?: number } = {}
+): Promise<ResultadoCadastro> {
+  const item = montarItem(novo);
+  const semRede = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (!usarFila || (!semRede && !paiPendente(item, await listarFila()) && referenciasLocais(item).length === 0)) {
+    const pedido = pedidoDoItem(item);
+    try {
+      const res = await fetchComTempo(pedido.url, { method: pedido.metodo, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pedido.corpo) }, ms);
+      return { guardado: false, ok: res.ok, status: res.status, json: await res.json().catch(() => ({})) };
+    } catch {
+      if (!usarFila) return { guardado: false, ok: false, status: 0, json: { error: 'Sem conexão. Tente de novo quando a internet voltar.' } };
+      // sem conexão: guarda abaixo
+    }
+  }
+  return { guardado: true, item: await enfileirar(corpoGuardado ? { ...novo, corpo: corpoGuardado } : novo) };
+}
+
+/** Descarta o envio e o que dependia dele. */
 export async function descartarItem(id: string): Promise<void> {
-  await apagar(id);
+  const fila = await listarFila();
+  const pai = fila.find((i) => i.id === id);
+  const itens = pai ? [pai, ...dependentes(pai, fila)] : [];
+  for (const i of itens) {
+    await apagar(i.id);
+    await esquecerCopiaLocal(i);
+  }
   emitir({ tipo: 'mudou' });
+}
+
+/** Condomínio recusado por parecido: a pessoa confirmou que é outro. */
+export async function confirmarCondominioNovo(id: string): Promise<void> {
+  const item = await lerItem(id);
+  if (item?.tipo !== 'condominio') return;
+  await gravar({ ...item, corpo: { ...item.corpo, confirmar_novo: true }, recusado: false, erro: undefined, parecidos: undefined, bloqueado: undefined });
+  emitir({ tipo: 'mudou' });
+  void processarFila();
+}
+
+/** Condomínio recusado por já existir: o que foi feito nele passa para o que já está cadastrado. */
+export async function usarCondominioExistente(id: string, existenteId: string): Promise<void> {
+  const item = await lerItem(id);
+  if (item?.tipo !== 'condominio') return;
+  for (const i of await listarFila()) {
+    if (i.id !== id && 'condominio_id' in i && i.condominio_id === item.condominio_id) await gravar({ ...i, condominio_id: existenteId });
+  }
+  await apagar(id);
+  await esquecerCopiaLocal(item);
+  emitir({ tipo: 'mudou' });
+  void processarFila();
 }
 
 type Resultado = 'ok' | 'tentar_depois' | 'recusado' | 'sessao';
@@ -362,9 +489,9 @@ type Resultado = 'ok' | 'tentar_depois' | 'recusado' | 'sessao';
 // seguro porque todo envio é repetível (client_id, id fixo ou "já está assim").
 const TEMPO_ENVIO_MS = 60_000;
 
-async function fetchComTempo(url: string, init: RequestInit): Promise<Response> {
+async function fetchComTempo(url: string, init: RequestInit, ms = TEMPO_ENVIO_MS): Promise<Response> {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), TEMPO_ENVIO_MS);
+  const timer = setTimeout(() => ctl.abort(), ms);
   try {
     return await fetch(url, { ...init, signal: ctl.signal });
   } finally {
@@ -403,6 +530,12 @@ function pedidoDoItem(item: ItemFila): { url: string; metodo: 'POST' | 'PATCH'; 
         metodo: 'POST',
         corpo: { ...item.corpo, ...(item.os_id ? { os_id: item.os_id } : {}), client_id: item.id },
       };
+    case 'os_nova':
+      return { url: '/api/os', metodo: 'POST', corpo: { ...item.corpo, condominio_id: item.condominio_id, id: item.os_id } };
+    case 'condominio':
+      return { url: '/api/condominios', metodo: 'POST', corpo: { ...item.corpo, id: item.condominio_id } };
+    case 'contato':
+      return { url: `/api/condominios/${item.condominio_id}/contatos`, metodo: 'POST', corpo: { ...item.corpo, id: item.id } };
     case 'pausa':
       return { url: '/api/pausas', metodo: 'POST', corpo: { acao: item.acao, em: item.em } };
     case 'finalizar':
@@ -482,6 +615,9 @@ async function aoEnviar(item: ItemFila, json: Record<string, any>): Promise<void
     emitir({ tipo: 'equipamento_enviado', item, equipamento: json.equipamento, ...(json.checklistItem ? { checklistItem: json.checklistItem } : {}) });
   }
   if (item.tipo === 'pausa' && json.pausas) emitir({ tipo: 'pausa_enviada', item, estado: json as EstadoPausaApi });
+  if (item.tipo === 'os_nova' && json.os) emitir({ tipo: 'os_nova_enviada', item, os: json.os });
+  if (item.tipo === 'condominio' && json.condominio) emitir({ tipo: 'condominio_enviado', item, condominio: json.condominio });
+  if (item.tipo === 'contato' && json.contato) emitir({ tipo: 'contato_enviado', item, contato: json.contato });
   if (item.tipo === 'finalizar' && json.os) emitir({ tipo: 'finalizar_enviado', item, os: json.os });
 }
 
@@ -517,7 +653,11 @@ async function enviar(item: ItemFila): Promise<Resultado> {
     await atualizar(item, { tentativas: item.tentativas + 1, erro: `Servidor indisponível (${res.status})` });
     return 'tentar_depois';
   }
-  await atualizar(item, { tentativas: item.tentativas + 1, recusado: true, erro: json.error || `Recusado (${res.status})` });
+  await atualizar(item, { tentativas: item.tentativas + 1, recusado: true, erro: json.error || `Recusado (${res.status})`,
+    ...(item.tipo === 'condominio' && Array.isArray(json.parecidos)
+      ? { parecidos: json.parecidos.slice(0, 3).map((p: { id: string; nome: string }) => ({ id: p.id, nome: p.nome })), bloqueado: json.bloqueado === true }
+      : {}),
+  });
   await recusarDependentes(item);
   return 'recusado';
 }
@@ -531,7 +671,11 @@ export function processarFila(): Promise<void> {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
     // Pega a fila de novo a cada item: a troca de ids provisórios e as recusas em
     // cadeia mudam os itens que ainda faltam enviar.
-    let itens = ordenarParaEnvio((await listarFila()).filter((i) => !i.recusado));
+    const prontos = async () => {
+      const fila = await listarFila();
+      return ordenarParaEnvio(fila.filter((i) => !i.recusado)).filter((i) => !paiPendente(i, fila));
+    };
+    let itens = await prontos();
     const jaVistos = new Set<string>();
     while (itens.length > 0) {
       const item = itens.find((i) => !jaVistos.has(`${i.id}|${i.criado_em}`));
@@ -544,7 +688,7 @@ export function processarFila(): Promise<void> {
         return;
       }
       if (r === 'tentar_depois') return; // rede caiu: espera a próxima rodada
-      itens = ordenarParaEnvio((await listarFila()).filter((i) => !i.recusado));
+      itens = await prontos();
     }
   })();
   processando = rodada;

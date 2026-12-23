@@ -1,10 +1,11 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { descartarItem, iniciarSincronizacao, ouvirFila, processarFila } from '@/lib/fila-envio';
+import { confirmarCondominioNovo, descartarItem, iniciarSincronizacao, ouvirFila, processarFila, usarCondominioExistente, type ItemFila } from '@/lib/fila-envio';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useFilaEnvio } from '@/lib/useFilaEnvio';
 import { Icon } from '@/components/ui/Icon';
-import { rotuloItemFila } from '@/lib/fila-regras';
+import { dependentes, rotuloItemFila } from '@/lib/fila-regras';
 
 // Faixa no topo de todas as telas enquanto houver envio guardado no aparelho
 // (fila offline — src/lib/fila-envio.ts). Também liga o reenvio automático.
@@ -14,6 +15,9 @@ export function FilaEnvioAviso() {
   const [sessaoExpirada, setSessaoExpirada] = useState(false);
   const [tentando, setTentando] = useState(false);
   const [aberta, setAberta] = useState(false);
+  const [descartando, setDescartando] = useState<ItemFila | null>(null);
+  const perdidos = descartando ? dependentes(descartando, itens) : [];
+  const descartar = (i: ItemFila) => (dependentes(i, itens).length > 0 ? setDescartando(i) : void descartarItem(i.id));
 
   useEffect(() => {
     const parar = iniciarSincronizacao();
@@ -106,11 +110,40 @@ export function FilaEnvioAviso() {
               {rotuloItemFila(i)} não foi aceito: {i.erro}
             </span>
           </span>
-          <button type="button" onClick={() => descartarItem(i.id)} className="underline underline-offset-2 hover:text-white min-h-[44px] px-2 inline-flex items-center">
+          {i.tipo === 'condominio' &&
+            i.parecidos?.map((p) => (
+              <button key={p.id} type="button" onClick={() => usarCondominioExistente(i.id, p.id)} className="underline underline-offset-2 hover:text-white min-h-[44px] px-2 inline-flex items-center text-left">
+                É este: {p.nome}
+              </button>
+            ))}
+          {i.tipo === 'condominio' && i.parecidos && !i.bloqueado && (
+            <button type="button" onClick={() => confirmarCondominioNovo(i.id)} className="underline underline-offset-2 hover:text-white min-h-[44px] px-2 inline-flex items-center">
+              É outro, enviar
+            </button>
+          )}
+          <button type="button" onClick={() => descartar(i)} className="underline underline-offset-2 hover:text-white min-h-[44px] px-2 inline-flex items-center">
             Descartar
           </button>
         </div>
       ))}
+      <ConfirmDialog
+        open={!!descartando}
+        titulo="Descartar este envio?"
+        confirmarLabel="Descartar tudo"
+        perigo
+        onConfirm={async () => {
+          if (descartando) await descartarItem(descartando.id);
+          setDescartando(null);
+        }}
+        onClose={() => setDescartando(null)}
+      >
+        <p>Junto com ele você perde o que foi feito nele sem sinal:</p>
+        <ul className="list-disc pl-5">
+          {perdidos.map((p) => (
+            <li key={p.id}>{rotuloItemFila(p)}</li>
+          ))}
+        </ul>
+      </ConfirmDialog>
     </div>
   );
 }

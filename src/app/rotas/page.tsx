@@ -1,6 +1,8 @@
 'use client';
 
 import { AvisoDadosSalvos } from '@/components/os/AvisoDadosSalvos';
+import { comPendentes } from '@/lib/cadastros-da-fila';
+import { useCadastrosPendentes } from '@/lib/useCadastrosPendentes';
 import { buscarCondominiosAtualizados, repetirAteAtualizar, salvoEm } from '@/lib/offline-cache';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppShell, useAmxUser } from '@/components/layout/AppShell';
@@ -71,8 +73,12 @@ function RotasContent() {
   const user = useAmxUser();
   useTick(); // prazo de chegada das corretivas anda sozinho na rota
 
-  const [oss, setOss] = useState<OS[]>([]);
-  const [condominios, setCondominios] = useState<CondominioRota[]>([]);
+  // Do servidor + o que foi cadastrado sem sinal e ainda está na fila.
+  const pendentes = useCadastrosPendentes();
+  const [ossServidor, setOss] = useState<OS[]>([]);
+  const [condominiosServidor, setCondominios] = useState<CondominioRota[]>([]);
+  const oss = useMemo(() => comPendentes(ossServidor, pendentes.oss), [ossServidor, pendentes]);
+  const condominios = useMemo(() => comPendentes<CondominioRota>(condominiosServidor, pendentes.condominios), [condominiosServidor, pendentes]);
   const [tecnicos, setTecnicos] = useState<TecnicoLite[]>([]);
   const [loading, setLoading] = useState(true);
   const [dadosSalvosEm, setDadosSalvosEm] = useState<string | null>(null);
@@ -164,6 +170,8 @@ function RotasContent() {
   useEffect(
     () =>
       ouvirFila((e) => {
+        if (e.tipo === 'os_nova_enviada') setOss((prev) => [e.os, ...prev.filter((o) => o.id !== e.os.id)]);
+        if (e.tipo === 'condominio_enviado') setCondominios((prev) => [...prev.filter((c) => c.id !== e.condominio.id), e.condominio]);
         if (e.tipo === 'chegada_enviada') setOss((prev) => prev.map((o) => (o.id === e.os.id ? e.os : o)));
       }),
     []

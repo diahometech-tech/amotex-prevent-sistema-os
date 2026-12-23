@@ -4,12 +4,18 @@
 // Editar. O técnico cadastra e corrige zelador/gerente/portaria/síndico dos
 // condomínios das OS dele (só nome, papel e telefone; sem excluir e sem mexer
 // no nível de escalonamento). O servidor confere o vínculo com a OS.
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Field, Input, Select } from '@/components/ui/Form';
 import { Icon } from '@/components/ui/Icon';
 import { Modal, ModalHeader } from '@/components/ui/Modal';
+import { SeloAguardandoEnvio } from '@/components/ui/SeloAguardandoEnvio';
+import { useAmxUser } from '@/components/layout/AppShell';
 import type { Contato } from '@/lib/db';
+import { cadastrarContato } from '@/lib/cadastro-sem-sinal';
+import { comPendentes } from '@/lib/cadastros-da-fila';
+import { useCadastrosPendentes } from '@/lib/useCadastrosPendentes';
+import { ouvirFila } from '@/lib/fila-envio';
 import { telefoneDiscavel } from '@/lib/endereco';
 import { PAPEIS_CONTATO_TECNICO, ROTULO_PAPEL_CONTATO, nivelPadraoDoPapel } from '@/lib/contato-acesso';
 
@@ -26,6 +32,8 @@ export function ContatosDoCondominio({
   podeEditar: boolean;
   onChange: (contatos: Contato[]) => void;
 }) {
+  const user = useAmxUser();
+  const pendentes = useCadastrosPendentes();
   // null = fechado; 'novo' = adicionando; Contato = editando.
   const [form, setForm] = useState<Contato | 'novo' | null>(null);
   const [nome, setNome] = useState('');
@@ -33,6 +41,19 @@ export function ContatosDoCondominio({
   const [telefone, setTelefone] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
+
+  // Contato guardado sem sinal que acabou de subir: entra na lista de verdade.
+  const receber = useRef<(c: Contato) => void>(() => {});
+  useEffect(() => {
+    receber.current = (c) => onChange([...contatos.filter((x) => x.id !== c.id), c]);
+  });
+  useEffect(
+    () =>
+      ouvirFila((e) => {
+        if (e.tipo === 'contato_enviado' && e.contato.condominio_id === condominioId) receber.current(e.contato);
+      }),
+    [condominioId]
+  );
 
   const abrirNovo = () => {
     setNome('');
@@ -57,47 +78,43 @@ export function ContatosDoCondominio({
     setSalvando(true);
     setErro('');
     try {
-      const res =
-        form === 'novo'
-          ? await fetch(`/api/condominios/${condominioId}/contatos`, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                nome: nome.trim(),
-                papel,
-                canal_preferencial: 'whatsapp',
-                identificador_canal: telefone.trim(),
-                nivel_escalonamento: nivelPadraoDoPapel(papel),
-              }),
-            })
-          : await fetch(`/api/contatos/${form.id}`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                nome: nome.trim(),
-                identificador_canal: telefone.trim(),
-                ...(papel !== form.papel ? { papel } : {}),
-              }),
-            });
+      if (form === 'novo') {
+        const r = await cadastrarContato(user?.role, condominioId, {
+          nome: nome.trim(),
+          papel,
+          canal_preferencial: 'whatsapp',
+          identificador_canal: telefone.trim(),
+          nivel_escalonamento: nivelPadraoDoPapel(papel),
+        });
+        if (!r.ok) return setErro(r.erro);
+        // Guardado no aparelho: aparece pela fila, com o selo "Aguardando envio".
+        if (!r.pendente) onChange([...contatos.filter((c) => c.id !== r.dado.id), r.dado]);
+        return setForm(null);
+      }
+      const res = await fetch(`/api/contatos/${form.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          nome: nome.trim(),
+          identificador_canal: telefone.trim(),
+          ...(papel !== form.papel ? { papel } : {}),
+        }),
+      });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.contato) {
-        onChange(
-          form === 'novo'
-            ? [...contatos, data.contato]
-            : contatos.map((c) => (c.id === data.contato.id ? data.contato : c))
-        );
+        onChange(contatos.map((c) => (c.id === data.contato.id ? data.contato : c)));
         setForm(null);
       } else {
         setErro(data.error || 'Não foi possível salvar o contato.');
       }
     } catch {
-      setErro('Sem conexão. Tente de novo.');
+      setErro('Sem sinal. Corrigir um contato já cadastrado precisa de internet.');
     } finally {
       setSalvando(false);
     }
   };
 
-  const ativos = contatos.filter((c) => c.ativo);
+  const ativos = comPendentes(contatos, pendentes.contatos.filter((c) => c.condominio_id === condominioId)).filter((c) => c.ativo);
   const opcoesPapel: PapelEscolha[] =
     form && form !== 'novo' && !PAPEIS_CONTATO_TECNICO.includes(form.papel)
       ? [form.papel, ...PAPEIS_CONTATO_TECNICO]
@@ -113,7 +130,7 @@ export function ContatosDoCondominio({
           {ativos.map((c) => {
             const tel = c.canal_preferencial === 'email' ? null : telefoneDiscavel(c.identificador_canal);
             // O técnico só edita contato de WhatsApp; o resto é do escritório.
-            const editavel = podeEditar && c.canal_preferencial === 'whatsapp';
+            const editavel = podeEditar && c.canal_preferencial === 'whatsapp' && !pendentes.ids.has(c.id);
             return (
               <li key={c.id} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <div className="min-w-0 flex-1 basis-40">
@@ -121,6 +138,7 @@ export function ContatosDoCondominio({
                   <p className="text-xs text-amx-muted">
                     {ROTULO_PAPEL_CONTATO[c.papel]} · {c.identificador_canal}
                   </p>
+                  {pendentes.ids.has(c.id) && <SeloAguardandoEnvio />}
                 </div>
                 <div className="flex items-center gap-2">
                   {tel && (
