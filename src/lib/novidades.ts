@@ -12,32 +12,39 @@ export interface Novidade {
   titulo: string;
   itens: string[];
   perfis: UserRole[];
+  /**
+   * Botão que faz o processo ali mesmo. 'preparar-sem-sinal' guarda as OS no
+   * aparelho; por isso a janela só abre no celular, até a pessoa concluir.
+   */
+  acao?: 'preparar-sem-sinal';
 }
 
 export const TODOS_OS_PERFIS: UserRole[] = ['admin', 'secretaria', 'tecnico', 'sindico'];
 
 export const NOVIDADES: Novidade[] = [
   {
-    id: '2026-12-22-cadastrar-sem-sinal-tecnico',
+    id: '2026-12-22-preparar-celular-tecnico',
     data: '2026-12-22',
     titulo: 'Sem sinal: agora também dá para cadastrar',
     itens: [
       'Nova OS, corretiva, condomínio, contato e equipamento podem ser cadastrados sem sinal. Ficam com o selo Aguardando envio e sobem sozinhos.',
-      'Antes de sair, abra o Sistema com sinal e espere aparecer Pronto para usar sem sinal.',
+      'No celular, toque em Preparar este celular na janela de novidade. Depois disso, é só abrir o Sistema com sinal antes de sair: ele se atualiza sozinho.',
       'Corretiva aberta sem sinal só avisa a equipe quando o sinal voltar. Se for urgente, ligue.',
     ],
     perfis: ['tecnico'],
+    acao: 'preparar-sem-sinal',
   },
   {
-    id: '2026-12-22-sem-sinal-gestor',
+    id: '2026-12-22-preparar-celular-gestor',
     data: '2026-12-22',
     titulo: 'O Sistema agora funciona sem sinal no celular do gestor',
     itens: [
-      'Abra o Sistema no celular com sinal e espere aparecer Pronto para usar sem sinal. As OS abertas, a rota e os condomínios ficam guardados no aparelho.',
+      'No celular, toque em Preparar este celular na janela de novidade. Depois disso, é só abrir o Sistema com sinal antes de sair: ele se atualiza sozinho. As OS abertas, a rota e os condomínios ficam guardados no aparelho.',
       'Sem sinal você consulta e também cadastra OS, condomínio, contato e equipamento. Tudo sobe sozinho quando o sinal voltar.',
       'CNPJ, valores e contrato não ficam guardados no celular: para ver ou editar, precisa de internet. No computador nada fica guardado.',
     ],
     perfis: ['admin'],
+    acao: 'preparar-sem-sinal',
   },
   {
     id: '2026-12-10-pausa-e-cadastro-rapido-tecnico',
